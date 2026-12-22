@@ -23,6 +23,7 @@ import uuid
 
 from django.db import transaction
 from django.utils import timezone
+from rq.timeouts import JobTimeoutException
 
 from . import integrations, journal
 from .applier import cascade_victims, error_text, fake_request, require
@@ -217,7 +218,7 @@ def rollback(run, user):
             for change in changes:
                 try:
                     _undo(change, user, created)
-                except RollbackError:
+                except (RollbackError, JobTimeoutException):
                     raise
                 except Exception as exc:  # noqa: BLE001
                     raise RollbackError(f'{change.object_repr}: {error_text(exc)}') from exc

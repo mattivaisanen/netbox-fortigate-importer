@@ -22,7 +22,7 @@ from django.utils import timezone
 from netbox.jobs import JobRunner, system_job
 
 from .models import ImportRun, RunStatusChoices
-from .settings import get_setting
+from .settings import get_number
 
 #: Statuses a run may be pruned in. Anything busy, or waiting for
 #: approvers, stays.
@@ -67,7 +67,7 @@ class PruneImportRunsJob(JobRunner):
         name = 'Prune FortiGate import runs'
 
     def run(self, *args, **kwargs):
-        days = get_setting('run_retention_days')
+        days = get_number('run_retention_days')
         if not days:
             self.logger.info('run_retention_days is 0: keeping every import run')
             return

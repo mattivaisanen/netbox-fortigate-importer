@@ -1,4 +1,5 @@
 """Same-file warning, journal entries, the "managed by FortiGate" panel and firewall changes between runs."""
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
@@ -57,7 +58,8 @@ class HistoryTest(ImportTestCase):
         self.assertEqual(JournalEntry.objects.count(), 2, 'rollback keeps the first entry')
         self.assertIn('rolled back', last.comments)
 
-        with self.settings(PLUGINS_CONFIG={'netbox_fortigate_importer': {'journal_entries': False}}):
+        config = {**settings.PLUGINS_CONFIG['netbox_fortigate_importer'], 'journal_entries': False}
+        with self.settings(PLUGINS_CONFIG={'netbox_fortigate_importer': config}):
             run = self.plan(binding, data_of(HQ))
             self.apply(run)
         self.assertEqual(JournalEntry.objects.count(), 2)

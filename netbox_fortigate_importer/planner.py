@@ -42,6 +42,7 @@ from .mappers.base import (
     sort_values,
 )
 from .models import ActionChoices, DecisionChoices, ImportRun, ManagedObject, PlannedChange, RunStatusChoices
+from .settings import option_problems
 
 #: Key in ManagedObject.fields holding the importer's notes about the object.
 META = '@meta'
@@ -101,6 +102,10 @@ class Planner:
         self.run = run
         self.binding = run.binding
         self.options = run_options(self.binding)
+        # Refuse instead of guessing: a mistyped setting must never mean "delete".
+        problems = option_problems(self.options)
+        if problems:
+            raise PlanError(f'Fix the import options first. {" ".join(problems)}')
         self.managed = {m.key: m for m in self.binding.managed_objects.select_related('object_type')}
         #: key -> pk of the NetBox object, for the keys that exist already.
         self.resolved = {}
@@ -495,23 +500,29 @@ def attach_created_device(binding):
 
 def carry_decisions(run, rows):
     """
-    Keep the decisions made on the run's previous plan for items that did
-    not change (same action, values and diff), so planning again does not
-    throw a long review away. Returns how many were kept.
+    Keep the decisions people made on the run's previous plan for items that
+    did not change (same action, values and diff), so planning again does not
+    throw a long review away. That includes "Needs review" when someone set
+    it. A removal has no diff, so there NetBox's current values must be the
+    same: an object edited since needs a new review. Returns how many were
+    kept.
     """
     previous = {
-        change.key: change for change in run.changes.exclude(decision=DecisionChoices.PENDING)
-        .only('key', 'action', 'proposed', 'diff', 'decision', 'decided_by')
+        change.key: change for change in run.changes.exclude(decision=DecisionChoices.PENDING, decided_by=None)
+        .only('key', 'action', 'proposed', 'current', 'diff', 'decision', 'decided_by')
     }
     kept = 0
     for row in rows:
         old = previous.get(row.key)
         if old is None or old.decision == row.decision:
             continue
-        if (old.action, old.proposed, old.diff) == (row.action, row.proposed, row.diff):
-            row.decision = old.decision
-            row.decided_by_id = old.decided_by_id
-            kept += 1
+        if (old.action, old.proposed, old.diff) != (row.action, row.proposed, row.diff):
+            continue
+        if row.action in (ActionChoices.DELETE, ActionChoices.DEPRECATE) and old.current != row.current:
+            continue
+        row.decision = old.decision
+        row.decided_by_id = old.decided_by_id
+        kept += 1
     return kept
 
 

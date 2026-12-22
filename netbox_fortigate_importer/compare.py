@@ -57,9 +57,9 @@ def content_hash(data):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def same_as(run):
-    """The latest earlier import of exactly this configuration, if any."""
-    earlier = ImportRun.objects.filter(pk__lt=run.pk).exclude(status=RunStatusChoices.DISCARDED)
+def same_as(run, user):
+    """The latest earlier import of exactly this configuration that `user` may view, if any."""
+    earlier = ImportRun.objects.restrict(user, 'view').filter(pk__lt=run.pk).exclude(status=RunStatusChoices.DISCARDED)
     match = earlier.filter(file_sha256=run.file_sha256) if run.file_sha256 else earlier.none()
     if run.data_sha256:
         match = match | earlier.filter(data_sha256=run.data_sha256)

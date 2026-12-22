@@ -5,7 +5,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_variables
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.routers import APIRootView
@@ -14,6 +14,7 @@ from netbox.api.authentication import TokenPermissions
 from netbox.api.viewsets import NetBoxModelViewSet, NetBoxReadOnlyModelViewSet
 
 from .. import filtersets, jobs, planner, services
+from ..applier import may, require
 from ..jobs import active_job
 from ..mappers import MapperError
 from ..models import FortiGateBinding, ImportRun, PlannedChange, RunStatusChoices
@@ -46,6 +47,10 @@ class RunActionPermissions(TokenPermissions):
 RUN_ACTIONS = ('plan', 'dry_run', 'apply', 'rollback')
 
 
+class UploadTooLarge(APIException):
+    status_code = status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+
+
 class ImportRunViewSet(NetBoxReadOnlyModelViewSet):
     """
     Import runs. POST /upload/ (multipart: file, password, device) reads a
@@ -60,12 +65,23 @@ class ImportRunViewSet(NetBoxReadOnlyModelViewSet):
         if not request.user.has_perm(f'netbox_fortigate_importer.{perm}'):
             raise PermissionDenied()
 
+    def _get_run(self, request, name):
+        """The run of this request, when the user may do `name` (change, apply, rollback) on it."""
+        self._require(request, f'{name}_importrun')
+        run = self.get_object()
+        if not may(request.user, run, name):
+            raise PermissionDenied()
+        return run
+
     def initial(self, request, *args, **kwargs):
         # Uploads stay in memory. This must happen before authentication:
         # session authentication checks the CSRF token, which reads the body.
         if self.action == 'upload':
-            from ..views import InMemoryUploadHandler
+            from ..views import InMemoryUploadHandler, too_large
 
+            error = too_large(request)
+            if error:
+                raise UploadTooLarge(error)
             request._request.upload_handlers = [InMemoryUploadHandler(request._request)]
         super().initial(request, *args, **kwargs)
         if self.action in RUN_ACTIONS and request.user.is_authenticated:
@@ -95,10 +111,10 @@ class ImportRunViewSet(NetBoxReadOnlyModelViewSet):
             from dcim.models import Device
 
             self._require(request, 'add_fortigatebinding')
-            services.bind(run, get_object_or_404(Device.objects.restrict(request.user, 'view'),
-                                                 pk=form.validated_data['device']))
+            device = get_object_or_404(Device.objects.restrict(request.user, 'view'), pk=form.validated_data['device'])
+            with transaction.atomic():
+                require(request.user, services.bind(run, device), 'add')
         if run.binding_id is not None:
-            services.refresh_binding(run.binding, run.info)
             self._plan(run)
         run.refresh_from_db()
         return Response(self.get_serializer(run).data, status=status.HTTP_201_CREATED)
@@ -112,15 +128,13 @@ class ImportRunViewSet(NetBoxReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'], permission_classes=[RunActionPermissions])
     def plan(self, request, pk):
-        self._require(request, 'change_importrun')
-        run = self.get_object()
+        run = self._get_run(request, 'change')
         self._plan(run)
         run.refresh_from_db()
         return Response(self.get_serializer(run).data)
 
-    def _job(self, request, name, perm, allowed):
-        self._require(request, perm)
-        run = self.get_object()
+    def _job(self, request, name, permission, allowed):
+        run = self._get_run(request, permission)
         if active_job(run):
             raise ValidationError({'detail': 'This run already has a job queued or running.'})
         if not allowed(run):
@@ -133,15 +147,15 @@ class ImportRunViewSet(NetBoxReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='dry-run', permission_classes=[RunActionPermissions])
     def dry_run(self, request, pk):
-        return self._job(request, 'dry-run', 'apply_importrun', lambda run: run.can_apply)
+        return self._job(request, 'dry-run', 'apply', lambda run: run.can_apply)
 
     @action(detail=True, methods=['post'], permission_classes=[RunActionPermissions])
     def apply(self, request, pk):
-        return self._job(request, 'apply', 'apply_importrun', lambda run: run.can_apply)
+        return self._job(request, 'apply', 'apply', lambda run: run.can_apply)
 
     @action(detail=True, methods=['post'], permission_classes=[RunActionPermissions])
     def rollback(self, request, pk):
-        return self._job(request, 'rollback', 'rollback_importrun', lambda run: run.can_rollback)
+        return self._job(request, 'rollback', 'rollback', lambda run: run.can_rollback)
 
 
 class PlannedChangeViewSet(NetBoxReadOnlyModelViewSet):

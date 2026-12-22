@@ -8,7 +8,7 @@ from utilities.forms.fields import CommentField, DynamicModelChoiceField, TagFil
 from utilities.forms.forms import FilterForm
 from utilities.forms.rendering import FieldSet
 
-from .models import DecisionChoices, FortiGateBinding, RunStatusChoices
+from .models import FortiGateBinding, RunStatusChoices
 
 #: Per-firewall overrides of plugin settings shown on the FortiGate form.
 OPTION_FIELDS = {
@@ -133,10 +133,3 @@ class BindForm(forms.Form):
                 if not data.get(name):
                     self.add_error(name, _('Required for a new device.'))
         return data
-
-
-class DecisionForm(forms.Form):
-    pk = forms.MultipleChoiceField(required=False)
-    decision = forms.ChoiceField(choices=DecisionChoices)
-    scope = forms.ChoiceField(choices=(('selected', 'selected'), ('filtered', 'filtered')), initial='selected')
-

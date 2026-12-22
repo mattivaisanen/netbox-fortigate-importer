@@ -1,7 +1,11 @@
 """Background jobs (NetBox's job queue): dry run, apply and rollback."""
 import logging
 
+from rq.timeouts import JobTimeoutException
+
 from netbox.jobs import JobRunner
+
+from .settings import get_number
 
 logger = logging.getLogger('netbox_fortigate_importer.jobs')
 
@@ -27,7 +31,10 @@ class ImportRunJob(JobRunner):
         except Exception as exc:
             # Shown on the run's page, not only in the job's log.
             label = {'dry-run': 'Dry run', 'apply': 'Apply', 'rollback': 'Rollback'}.get(action, action)
-            ImportRun.objects.filter(pk=run.pk).update(error=f'{label} did not run: {error_text(exc)}'[:2000])
+            text = f'{label} did not run: {error_text(exc)}'
+            if isinstance(exc, JobTimeoutException):
+                text += ' Raise the job_timeout setting and try again.'
+            ImportRun.objects.filter(pk=run.pk).update(error=text[:2000])
             raise
 
     def _run(self, run, user, action, planned):
@@ -67,7 +74,8 @@ def enqueue(run, user, action):
     """
     planned = run.planned.isoformat() if run.planned and action in ('apply', 'dry-run') else None
     try:
-        return ImportRunJob.enqueue(instance=run, user=user, action=action, planned=planned)
+        return ImportRunJob.enqueue(instance=run, user=user, action=action, planned=planned,
+                                    job_timeout=get_number('job_timeout'))
     except Exception as exc:  # noqa: BLE001 - shown to the user instead of a server error
         logger.exception('Could not queue %s for import run %s', action, run.pk)
         raise QueueError(

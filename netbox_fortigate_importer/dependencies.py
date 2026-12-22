@@ -71,7 +71,3 @@ def dependents_of(run, skipped_pks):
                 skipped.add(row.key)
                 changed = True
     return sorted(found.values(), key=lambda r: r.pk)
-
-
-def describe(row):
-    return f'{row.label} ({row.get_decision_display().lower()})'

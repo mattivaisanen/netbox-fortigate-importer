@@ -88,6 +88,7 @@ class HistoryTest(ImportTestCase):
         self.assertContains(page, f'from import #{first.pk} to #{second.pk}')
         self.assertContains(page, 'Firewall policies')
         self.assertContains(page, 'Changed: 1')
+        self.assertNotContains(page, 'href="None"')
         page = self.client.get(reverse(URL + 'importrun_firewall_changes', args=[first.pk]))
         self.assertContains(page, 'first import of this FortiGate')
 

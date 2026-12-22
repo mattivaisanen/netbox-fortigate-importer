@@ -312,12 +312,13 @@ waits for a worker that isn't there. A job that raises writes
 ## Uploads
 
 `views.InMemoryUploadHandler` replaces Django's upload handlers for the
-upload view (and the API's upload action) so a file of any size up to
-`max_upload_mb` stays in memory; Django would otherwise spill uploads over
-2.5 MB to a temporary file. The view is `csrf_exempt` with `csrf_protect`
-inside, because the handlers must be replaced before anything reads the
-request body. `views.too_large()` compares the request's size with the
-limit before the body is read and answers 413. The page posts with `fetch()` so an encrypted backup can be
+upload view (`upload/`, and its old address `runs/upload/`) and the API's
+upload action, so a file of any size up to `max_upload_mb` stays in memory;
+Django would otherwise spill uploads over 2.5 MB to a temporary file. The
+view is `csrf_exempt` with `csrf_protect` inside, because the handlers must
+be replaced before anything reads the request body. `views.too_large()`
+compares the request's size with the limit before the body is read and
+answers 413. The page posts with `fetch()` so an encrypted backup can be
 sent again with its password without choosing the file again.
 
 ## History

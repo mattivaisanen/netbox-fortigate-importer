@@ -104,12 +104,12 @@ class ReviewTest(ViewBase):
         self.run.save()
         page = self.client.get(self.run.get_absolute_url())
         self.assertContains(page, '?dry_run=failed')
-        self.assertContains(page, 'Failed in dry run')
+        self.assertContains(page, 'Failed in Dry Run')
         page = self.client.get(self.run.get_absolute_url() + '?dry_run=failed')
         self.assertContains(page, failing.label)
         self.assertContains(page, 'name: too long')
         self.assertNotContains(page, f'>{change.label}<')
-        # "Approve all shown" on that list approves only the failing one.
+        # "Approve All Shown" on that list approves only the failing one.
         self.run.changes.update(decision=DecisionChoices.SKIPPED)
         self.client.post(reverse(URL + 'importrun_decide', args=[self.run.pk]), {
             'f_dry_run': 'failed', 'decision': DecisionChoices.APPROVED, 'scope': 'filtered',

@@ -464,8 +464,7 @@ class Applier:
             return None
         tag = Tag.objects.filter(slug=slugify(name)).first()
         if tag is None:
-            tag = Tag(name=name, slug=slugify(name), color='e04e39',
-                      description='Created by the FortiGate importer')
+            tag = Tag(name=name, slug=slugify(name), description='Created by the FortiGate importer')
             self.save(tag, 'add')
         return tag
 

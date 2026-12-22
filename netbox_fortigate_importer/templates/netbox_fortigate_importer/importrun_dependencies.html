@@ -37,9 +37,9 @@
           <input type="hidden" name="scope" value="selected">
           <input type="hidden" name="return_url" value="{{ return_url }}">
           <a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
-          <button type="submit" name="dependencies" value="only" class="btn btn-outline-success">{% trans "Approve only my selection" %}</button>
+          <button type="submit" name="dependencies" value="only" class="btn btn-outline-success">{% trans "Approve Only My Selection" %}</button>
           <button type="submit" name="dependencies" value="include" class="btn btn-success">
-            <i class="mdi mdi-check-all"></i> {% blocktrans count n=missing|length %}Approve it too{% plural %}Approve all {{ n }} too{% endblocktrans %}
+            <i class="mdi mdi-check-all"></i> {% blocktrans count n=missing|length %}Approve It Too{% plural %}Approve All {{ n }} Too{% endblocktrans %}
           </button>
         </form>
       </div>

@@ -15,7 +15,7 @@
   <div class="card-footer d-flex align-items-center gap-2">
     {% if managed %}{% include 'netbox_fortigate_importer/inc/managed_note.html' %}{% endif %}
     {% if perms.netbox_fortigate_importer.add_importrun %}
-    <a href="{% url 'plugins:netbox_fortigate_importer:importrun_upload' %}" class="btn btn-sm btn-primary ms-auto text-nowrap"><i class="mdi mdi-upload"></i> {% trans "Import configuration" %}</a>
+    <a href="{% url 'plugins:netbox_fortigate_importer:importrun_upload' %}" class="btn btn-sm btn-primary ms-auto text-nowrap"><i class="mdi mdi-upload"></i> {% trans "Import Configuration" %}</a>
     {% endif %}
   </div>
   {% endif %}

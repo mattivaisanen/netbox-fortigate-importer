@@ -21,6 +21,12 @@ Changed:
   REST API refuses such options on a FortiGate.
 - A FortiGate's serial number, hostname and firmware are updated when an
   import is applied, not when it is uploaded.
+- Discard asks for confirmation, like Apply and Roll Back.
+- Buttons use the same colors and Title Case as NetBox itself, and "Pending"
+  is yellow everywhere.
+- A new import tag gets NetBox's default tag color. Existing tags keep theirs.
+- The New Import page moved to `/plugins/fortigate-importer/upload/`. The
+  old address still works.
 - Python 3.12 or later is required, as in NetBox itself.
 
 Fixed:
@@ -35,6 +41,8 @@ Fixed:
 - A job that runs out of time is reported as such, not as a failed item.
 - A file over `max_upload_mb` gives a clear message instead of a server
   error.
+- The Firewall Changes tab no longer shows an Edit button that led nowhere.
+- The menu highlights only New Import on that page, not Import Runs as well.
 - Some texts were always shown in NetBox's default language.
 
 ## 0.11.0 (2026-11-21)

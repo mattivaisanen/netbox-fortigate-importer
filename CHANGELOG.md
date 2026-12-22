@@ -24,6 +24,7 @@ Changed:
 - Discard asks for confirmation, like Apply and Roll Back.
 - Buttons use the same colors and Title Case as NetBox itself, and "Pending"
   is yellow everywhere.
+- A new import tag gets NetBox's default tag color. Existing tags keep theirs.
 - The New Import page moved to `/plugins/fortigate-importer/upload/`. The
   old address still works.
 - Python 3.12 or later is required, as in NetBox itself.

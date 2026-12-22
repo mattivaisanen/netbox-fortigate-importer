@@ -49,6 +49,14 @@ class ViewTest(ViewBase):
     def test_upload_page(self):
         response = self.client.get(reverse(URL + 'importrun_upload'))
         self.assertContains(response, 'fgi-drop')
+        self.assertFalse(reverse(URL + 'importrun_upload').startswith(reverse(URL + 'importrun_list')),
+                         'the menu highlights every item the address starts with')
+
+    def test_old_upload_address_still_works(self):
+        url = reverse(URL + 'importrun_list') + 'upload/'
+        self.assertContains(self.client.get(url), 'fgi-drop')
+        self.assertEqual(self.client.post(url, {'file': SimpleUploadedFile('fw.conf', read(BRANCH))}).status_code, 302)
+        self.assertTrue(ImportRun.objects.exists())
 
     def test_upload_unknown_firewall_asks_for_the_device(self):
         response = self.upload(read(BRANCH))
@@ -187,7 +195,8 @@ class ViewTest(ViewBase):
         self.assertEqual(run.status, RunStatusChoices.PLANNED)
         page = self.client.get(run.get_absolute_url())
         self.assertContains(page, 'Interface wan1')
-        self.assertContains(page, 'Dry run')
+        self.assertContains(page, 'Dry Run')
+        self.assertContains(page, 'fgi-discard-modal')
 
     def test_encrypted_backup_asks_for_the_password(self):
         content = encrypt_backup(BRANCH.read_text(), 'secret!')

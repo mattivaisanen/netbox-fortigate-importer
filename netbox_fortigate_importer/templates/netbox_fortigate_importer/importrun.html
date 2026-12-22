@@ -17,21 +17,21 @@
 {% block control-buttons %}
   {% if object.status == 'parsed' and not object.binding %}
     <a href="{% url 'plugins:netbox_fortigate_importer:importrun_bind' pk=object.pk %}" class="btn btn-primary">
-      <i class="mdi mdi-link-variant"></i> {% trans "Choose device" %}
+      <i class="mdi mdi-link-variant"></i> {% trans "Choose Device" %}
     </a>
   {% endif %}
   {% if object.status == 'planned' or object.status == 'parsed' and object.binding %}
     <form action="{% url 'plugins:netbox_fortigate_importer:importrun_plan' pk=object.pk %}" method="post" class="d-inline">
       {% csrf_token %}
-      <button type="submit" class="btn btn-secondary" title="{% trans 'Compare again with what NetBox has now' %}">
-        <i class="mdi mdi-refresh"></i> {% if object.status == 'planned' %}{% trans "Plan again" %}{% else %}{% trans "Plan" %}{% endif %}
+      <button type="submit" class="btn btn-outline-primary" title="{% trans 'Compare again with what NetBox has now' %}">
+        <i class="mdi mdi-refresh"></i> {% if object.status == 'planned' %}{% trans "Plan Again" %}{% else %}{% trans "Plan" %}{% endif %}
       </button>
     </form>
   {% endif %}
   {% if can_apply and not active_job %}
     <form action="{% url 'plugins:netbox_fortigate_importer:importrun_dryrun' pk=object.pk %}" method="post" class="d-inline">
       {% csrf_token %}
-      <button type="submit" class="btn btn-info"><i class="mdi mdi-test-tube"></i> {% trans "Dry run" %}</button>
+      <button type="submit" class="btn btn-outline-primary"><i class="mdi mdi-test-tube"></i> {% trans "Dry Run" %}</button>
     </form>
     <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#fgi-apply-modal">
       <i class="mdi mdi-check-all"></i> {% trans "Apply" %}
@@ -39,14 +39,13 @@
   {% endif %}
   {% if can_rollback and not active_job %}
     <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#fgi-rollback-modal">
-      <i class="mdi mdi-undo-variant"></i> {% trans "Roll back" %}
+      <i class="mdi mdi-undo-variant"></i> {% trans "Roll Back" %}
     </button>
   {% endif %}
   {% if object.status == 'planned' or object.status == 'parsed' %}
-    <form action="{% url 'plugins:netbox_fortigate_importer:importrun_discard' pk=object.pk %}" method="post" class="d-inline">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-outline-secondary"><i class="mdi mdi-close"></i> {% trans "Discard" %}</button>
-    </form>
+    <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#fgi-discard-modal">
+      <i class="mdi mdi-close"></i> {% trans "Discard" %}
+    </button>
   {% endif %}
   {{ block.super }}
 {% endblock %}
@@ -192,15 +191,15 @@
     <span class="flex-grow-1">{% trans "Changes" %}</span>
     <span class="btn-group btn-group-sm" role="group">
       <a href="?" class="btn btn-outline-secondary{% if not request.GET %} active{% endif %}">{% trans "Changes" %}</a>
-      <a href="?decision=pending" class="btn btn-outline-secondary{% if request.GET.decision == 'pending' %} active{% endif %}">{% trans "Needs review" %}</a>
+      <a href="?decision=pending" class="btn btn-outline-secondary{% if request.GET.decision == 'pending' %} active{% endif %}">{% trans "Needs Review" %}</a>
       <a href="?action=conflict" class="btn btn-outline-secondary{% if request.GET.action == 'conflict' %} active{% endif %}">{% trans "Conflicts" %}</a>
       <a href="?action=delete&action=deprecate" class="btn btn-outline-secondary">{% trans "Removals" %}</a>
       {% if object.applied or not dry_run.items %}
       <a href="?outcome=failed#changes" class="btn btn-outline-secondary{% if request.GET.outcome == 'failed' %} active{% endif %}">{% trans "Failed" %}</a>
       {% else %}
-      <a href="?dry_run=failed#changes" class="btn btn-outline-secondary{% if request.GET.dry_run == 'failed' %} active{% endif %}" title="{% trans 'Changes that failed in the last dry run' %}">{% trans "Failed in dry run" %}</a>
+      <a href="?dry_run=failed#changes" class="btn btn-outline-secondary{% if request.GET.dry_run == 'failed' %} active{% endif %}" title="{% trans 'Changes that failed in the last dry run' %}">{% trans "Failed in Dry Run" %}</a>
       {% endif %}
-      <a href="?changed=0" class="btn btn-outline-secondary{% if request.GET.changed == '0' %} active{% endif %}">{% trans "All, with unchanged" %}</a>
+      <a href="?changed=0" class="btn btn-outline-secondary{% if request.GET.changed == '0' %} active{% endif %}">{% trans "All, with Unchanged" %}</a>
     </span>
     <form method="get" class="d-flex gap-1">
       {% for key, values in request.GET.lists %}{% if key != 'q' and key != 'section' %}{% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endif %}{% endfor %}
@@ -225,10 +224,10 @@
       <button type="submit" name="decision" value="approved" class="btn btn-sm btn-success"><i class="mdi mdi-check"></i> {% trans "Approve" %}</button>
       <button type="submit" name="decision" value="skipped" class="btn btn-sm btn-secondary"><i class="mdi mdi-debug-step-over"></i> {% trans "Skip" %}</button>
       <button type="submit" name="decision" value="keep-netbox" class="btn btn-sm btn-cyan" title="{% trans 'Conflicts only' %}"><i class="mdi mdi-shield-outline"></i> {% trans "Keep NetBox" %}</button>
-      <button type="submit" name="decision" value="pending" class="btn btn-sm btn-outline-secondary">{% trans "Back to review" %}</button>
+      <button type="submit" name="decision" value="pending" class="btn btn-sm btn-outline-secondary">{% trans "Back to Review" %}</button>
       <span class="ms-auto"></span>
       <button type="submit" name="decision" value="approved" class="btn btn-sm btn-outline-success"
-              onclick="this.form.scope.value='filtered'">{% trans "Approve all shown" %}</button>
+              onclick="this.form.scope.value='filtered'">{% trans "Approve All Shown" %}</button>
       <input type="hidden" name="scope" value="selected">
     </div>
     {% endif %}
@@ -236,7 +235,27 @@
 </div>
 {% endif %}
 
-{# Confirmation dialogs for the Apply and Roll back buttons. #}
+{# Confirmation dialogs for the Discard, Apply and Roll Back buttons. #}
+{% if object.status == 'planned' or object.status == 'parsed' %}
+<div class="modal fade" id="fgi-discard-modal" tabindex="-1" aria-labelledby="fgi-discard-title" aria-hidden="true">
+  <div class="modal-dialog">
+    <form action="{% url 'plugins:netbox_fortigate_importer:importrun_discard' pk=object.pk %}" method="post" class="modal-content">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title" id="fgi-discard-title">{% trans "Discard This Import" %}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0">{% trans "The plan and every decision made on it are thrown away. Nothing changes in NetBox or on the firewall." %}</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+        <button type="submit" class="btn btn-danger"><i class="mdi mdi-close"></i> {% trans "Discard" %}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
 {% if can_apply and not active_job %}
 <div class="modal fade" id="fgi-apply-modal" tabindex="-1" aria-labelledby="fgi-apply-title" aria-hidden="true">
   <div class="modal-dialog">
@@ -274,7 +293,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
-        <button type="submit" class="btn btn-warning"><i class="mdi mdi-undo-variant"></i> {% trans "Roll back" %}</button>
+        <button type="submit" class="btn btn-warning"><i class="mdi mdi-undo-variant"></i> {% trans "Roll Back" %}</button>
       </div>
     </form>
   </div>

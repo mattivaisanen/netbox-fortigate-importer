@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 
+from django.db import transaction
 from django.db.models import Q
 from django.views.decorators.debug import sensitive_variables
 
@@ -17,6 +18,7 @@ from .compare import content_hash
 from .extract import load
 from .models import FortiGateBinding, ImportRun, RunStatusChoices
 from .parser.files import is_encrypted
+from .settings import max_upload_bytes
 
 #: How much larger than the upload limit a compressed file may grow.
 INFLATE_FACTOR = 10
@@ -29,41 +31,45 @@ def ingest(data: bytes, filename, user, password=None):
     """
     Parse an upload and save it as a new run. Raises the parser's errors
     (PasswordRequired when the file is encrypted and no password was given).
-    The run is linked to its FortiGate when one is known for the file.
+    The run is linked to its FortiGate when one that `user` may view is
+    known for the file.
     """
+    from .applier import require
+
     digest = hashlib.sha256(data).hexdigest()
     size = len(data)
     encrypted = is_encrypted(data)
-    from .settings import get_setting
-
-    max_size = int(get_setting('max_upload_mb') or 50) * 1024 * 1024 * INFLATE_FACTOR
-    document = load(data, password, max_size=max_size)
+    document = load(data, password, max_size=max_upload_bytes() * INFLATE_FACTOR)
     del data
     run = ImportRun(
         filename=(filename or '')[:255], file_sha256=digest, file_size=size, encrypted=encrypted,
         data_sha256=content_hash(document),
         info=document['info'], data=document, created_by=user, status=RunStatusChoices.PARSED,
     )
-    run.binding = find_binding(document['info'])
-    run.save()
+    run.binding = find_binding(document['info'], user)
+    with transaction.atomic():
+        run.save()
+        require(user, run, 'add')  # constraints need the saved run
     return run
 
 
-def find_binding(info):
+def find_binding(info, user=None):
     """
     The FortiGate a configuration belongs to: same serial number, else the
     only FortiGate with the same hostname (and no other serial number),
     unless the hostname is generic (a FortiOS default such as
     "FortiGate-VM64"). Otherwise the user chooses on the device choice page.
+    With `user`, only FortiGates they may view are matched.
     """
+    visible = FortiGateBinding.objects.restrict(user, 'view') if user is not None else FortiGateBinding.objects.all()
     serial = info.get('serial')
     if serial:
-        binding = FortiGateBinding.objects.filter(serial=serial).first()
+        binding = visible.filter(serial=serial).first()
         if binding:
             return binding
     if not info.get('hostname') or is_generic_hostname(info['hostname'], info):
         return None
-    found = list(bindings_by_hostname(info)[:2])
+    found = list(bindings_by_hostname(info).filter(pk__in=visible.values('pk'))[:2])
     return found[0] if len(found) == 1 else None
 
 
@@ -130,6 +136,8 @@ def bind(run, device, name=None):
         )
         if FortiGateBinding.objects.filter(name=binding.name).exists():
             binding.name = f'{binding.name} ({device.pk})'[:100]
+    else:
+        binding.snapshot()
     # The serial the FortiGate had, when this configuration's differs (a
     # replaced unit, or the wrong device): the device page warns.
     serial = info.get('serial')
@@ -148,7 +156,8 @@ def bind(run, device, name=None):
 
 
 def refresh_binding(binding, info):
-    """Keep a binding's header facts current with its latest configuration."""
+    """Keep a binding's header facts current with the configuration applied last."""
+    binding.snapshot()
     changed = False
     for field, key in (('serial', 'serial'), ('hostname', 'hostname'), ('model_code', 'model_code'),
                        ('firmware', 'version')):

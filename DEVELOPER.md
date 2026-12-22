@@ -42,8 +42,9 @@ How the importer works and why, for anyone changing it.
 
 `integrations/__init__.py` decides what is installed. Code that imports
 another plugin lives in modules that are only imported when it is.
-The plugin must work the same without them; CI runs the tests with none
-and with all of them installed.
+The plugin must work the same without them. Pull requests are tested with
+all of them on the newest NetBox; the manual run before a release adds the
+oldest NetBox with none.
 
 ## From data to NetBox
 
@@ -87,7 +88,10 @@ and with all of them installed.
    request ID and item results are saved in the same transaction as the
    objects, so an applied import can always be rolled back. NetBox sends
    its events after the commit; a failure there is shown on the run, which
-   stays applied. A dry run is the same with a rollback at the end. A delete fails when Django's
+   stays applied. A dry run is the same with a rollback at the end. The
+   job timeout ends the whole apply, also with `continue_on_error`. The
+   FortiGate's serial, hostname and firmware are updated by the apply, not
+   by the upload. A delete fails when Django's
    `Collector` finds that it would also delete something the same apply
    does not delete (an IP someone added to an imported interface).
 10. **Rollback** (`rollback.py`): the change log entries of the apply's
@@ -140,7 +144,9 @@ and with all of them installed.
   object "applied", with what was not written in its error; with
   change-approval, rejecting only those fields keeps the object managed.
 - **Decisions survive re-planning** for rows whose action, values and diff
-  are unchanged (`carry_decisions()`).
+  are unchanged (`carry_decisions()`), "Needs review" set by a person
+  included. A removal has no diff, so its current NetBox values must be
+  unchanged too.
 - **Text is text:** configuration strings that look like reference tokens
   (`$ref:...`) are escaped with an extra `$` in the plan and unescaped when
   written (`escape_literals()`).
@@ -310,7 +316,8 @@ upload view (and the API's upload action) so a file of any size up to
 `max_upload_mb` stays in memory; Django would otherwise spill uploads over
 2.5 MB to a temporary file. The view is `csrf_exempt` with `csrf_protect`
 inside, because the handlers must be replaced before anything reads the
-request body. The page posts with `fetch()` so an encrypted backup can be
+request body. `views.too_large()` compares the request's size with the
+limit before the body is read and answers 413. The page posts with `fetch()` so an encrypted backup can be
 sent again with its password without choosing the file again.
 
 ## History
@@ -386,4 +393,5 @@ firewall changes) and
 
 Fixtures in `tests/fixtures/` are not part of the wheel, so run the tests
 from a checkout (`pip install -e`). CI runs on pull requests and on manual
-runs (`workflow_dispatch`), not on pushes to `main`.
+runs (`workflow_dispatch`), not on pushes to `main`. Start the manual run
+before a release: it also tests the oldest supported NetBox.

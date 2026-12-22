@@ -26,14 +26,18 @@ def owned_fields(managed, obj):
 
 
 def managed_rows(obj, request):
-    """[(ManagedObject, owned fields)] for `obj`, if the user may see them."""
-    from .models import ManagedObject
+    """[(ManagedObject, owned fields)] for `obj`, of the FortiGates and imports the user may see."""
+    from .models import FortiGateBinding, ImportRun, ManagedObject
 
-    if request is None or not request.user.has_perm('netbox_fortigate_importer.view_fortigatebinding'):
+    if request is None:
         return []
-    rows = ManagedObject.objects.filter(
+    rows = list(ManagedObject.objects.filter(
         object_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
-    ).select_related('binding', 'last_run')
+        binding__in=FortiGateBinding.objects.restrict(request.user, 'view'),
+    ).select_related('binding'))
+    runs = ImportRun.objects.restrict(request.user, 'view').defer('data').in_bulk({row.last_run_id for row in rows})
+    for row in rows:
+        row.last_run = runs.get(row.last_run_id)  # shown only, never saved
     return [(row, owned_fields(row, obj)) for row in rows]
 
 
@@ -47,12 +51,16 @@ class DeviceFortiGatePanel(PluginTemplateExtension):
 
     def right_page(self):
         device = self.context['object']
-        binding = device.fortigate_bindings.first()
+        request = self.context.get('request')
+        if request is None:
+            return ''
+        binding = device.fortigate_bindings.restrict(request.user, 'view').first()
         if binding is None:
             return ''
+        last_run = binding.last_runs.restrict(request.user, 'view').defer('data').first()
         return self.render('netbox_fortigate_importer/inc/device_panel.html', extra_context={
-            'binding': binding, 'last_run': binding.last_run,
-            'managed': managed_rows(device, self.context.get('request')),
+            'binding': binding, 'last_run': last_run,
+            'managed': managed_rows(device, request),
         })
 
 

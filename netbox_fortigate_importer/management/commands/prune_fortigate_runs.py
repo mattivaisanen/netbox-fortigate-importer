@@ -2,7 +2,7 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from netbox_fortigate_importer import retention
-from netbox_fortigate_importer.settings import get_setting
+from netbox_fortigate_importer.settings import get_number
 
 
 class Command(BaseCommand):
@@ -16,7 +16,7 @@ class Command(BaseCommand):
         parser.add_argument('--dry-run', action='store_true', help='Only show how many runs would be deleted.')
 
     def handle(self, *args, days=None, dry_run=False, **options):
-        days = days if days is not None else get_setting('run_retention_days')
+        days = days if days is not None else get_number('run_retention_days')
         if not days or days < 1:
             raise CommandError('Give --days, or set run_retention_days above 0.')
         if dry_run:

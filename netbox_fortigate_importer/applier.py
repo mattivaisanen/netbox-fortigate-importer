@@ -26,12 +26,14 @@ from contextlib import nullcontext
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from rq.timeouts import JobTimeoutException
 
-from . import integrations, journal
+from . import integrations, journal, services
 from .mappers.base import Ref, is_ref_token, read_field, read_m2m, ref_key, sort_values, unescape_literal, write_field
 from .models import (
     ActionChoices,
     DecisionChoices,
+    FortiGateBinding,
     ImportRun,
     ManagedObject,
     OutcomeChoices,
@@ -205,8 +207,6 @@ class Applier:
         a decision or another apply or rollback of the same FortiGate waits
         for this one, then read the run and its plan afresh.
         """
-        from .models import FortiGateBinding
-
         if self.run.binding_id is not None:
             list(FortiGateBinding.objects.select_for_update().filter(pk=self.run.binding_id).values_list('pk'))
         self.run = ImportRun.objects.select_for_update().get(pk=self.run.pk)
@@ -396,8 +396,6 @@ class Applier:
 
     def attach_device(self, device):
         """Link the FortiGate to the device this apply created."""
-        from .models import FortiGateBinding
-
         # A fresh copy: a dry run (or a failed item) rolls this back in the
         # database, and the run's own binding must not keep the device.
         binding = FortiGateBinding.objects.get(pk=self.binding.pk)
@@ -496,6 +494,8 @@ class Applier:
             self._restore(queue, before)
             self.record(row, OutcomeChoices.SKIPPED, self.unresolved_text(str(exc)))
             return OutcomeChoices.SKIPPED
+        except JobTimeoutException:
+            raise  # ends the whole apply, not just this item
         except Exception as exc:  # noqa: BLE001 - every failure is reported on its item
             transaction.savepoint_rollback(sid)
             self._restore(queue, before)
@@ -559,6 +559,8 @@ class Applier:
     def write_all(self):
         try:
             self.tag = self.import_tag()
+        except JobTimeoutException:
+            raise
         except Exception as exc:  # noqa: BLE001
             raise ApplyError(f'Could not create the import tag: {error_text(exc)}')
 
@@ -694,6 +696,8 @@ class Applier:
         ImportRun.objects.filter(binding=run.binding, status=RunStatusChoices.PLANNED) \
             .exclude(pk=run.pk).update(status=RunStatusChoices.SUPERSEDED)
         run.save()
+        # Read again: writing a new device links it to the FortiGate.
+        services.refresh_binding(FortiGateBinding.objects.get(pk=run.binding_id), run.info or {})
 
     def save_not_applied(self):
         """After a failed item undid the whole apply: why, on each item."""

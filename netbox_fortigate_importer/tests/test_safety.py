@@ -1,5 +1,9 @@
 """Imports respect NetBox permissions, never take other work with them and never race."""
+from unittest import mock
+
 from django.contrib.auth import get_user_model
+from django.urls import reverse
+from rq.timeouts import JobTimeoutException
 
 from core.models import ObjectType
 from dcim.models import Device, Interface
@@ -7,9 +11,15 @@ from ipam.models import VLAN, IPAddress
 from users.models import ObjectPermission
 
 from netbox_fortigate_importer import applier, planner, rollback, services
-from netbox_fortigate_importer.models import FortiGateBinding, OutcomeChoices, RunStatusChoices
+from netbox_fortigate_importer.models import (
+    FortiGateBinding,
+    ImportRun,
+    OutcomeChoices,
+    PlannedChange,
+    RunStatusChoices,
+)
 
-from .test_apply import HQ, ImportTestCase, data_of, interface
+from .test_apply import BRANCH, HQ, ImportTestCase, data_of, interface
 
 
 class PermissionTest(ImportTestCase):
@@ -81,6 +91,34 @@ class PermissionTest(ImportTestCase):
             rollback.rollback(run, self.user_with((['view'], None, None)))
         self.assertTrue(Interface.objects.exists())
 
+    def test_constraints_limit_which_imports_and_fortigates_a_user_reaches(self):
+        shown = self.make_binding(name='Shown')
+        hidden = self.make_binding(name='Hidden')
+        FortiGateBinding.objects.filter(pk=hidden.pk).update(serial='FGT-HIDDEN', firmware='7.4.99')
+        ran = {b: self.plan(b, data_of(BRANCH)) for b in (shown, hidden)}
+        user = self.user_with(
+            (['view'], [Device], None),
+            (['view'], [ImportRun], None),
+            (['view'], [FortiGateBinding], {'name': 'Shown'}),
+            (['apply', 'change'], [ImportRun], {'binding__name': 'Shown'}),
+            (['change'], [PlannedChange], {'run__binding__name': 'Shown'}),
+        )
+        self.client.force_login(user)
+        with mock.patch('netbox_fortigate_importer.jobs.enqueue'):
+            for binding, status in ((shown, 302), (hidden, 403)):
+                for action in ('importrun_apply', 'importrun_plan'):
+                    url = reverse(f'plugins:netbox_fortigate_importer:{action}', args=[ran[binding].pk])
+                    self.assertEqual(self.client.post(url).status_code, status, f'{action} {binding}')
+        self.client.post(reverse('plugins:netbox_fortigate_importer:importrun_decide', args=[ran[hidden].pk]),
+                         {'decision': 'skipped', 'pk': ran[hidden].changes.values_list('pk', flat=True)})
+        self.assertFalse(ran[hidden].changes.filter(decision='skipped').exists())
+
+        self.assertContains(self.client.get(shown.device.get_absolute_url()), 'Imported as')
+        page = self.client.get(hidden.device.get_absolute_url())
+        self.assertNotContains(page, 'Imported as')
+        self.assertNotContains(page, '7.4.99')
+        self.assertIsNone(services.find_binding({'serial': 'FGT-HIDDEN'}, user))
+
 
 class CascadeTest(ImportTestCase):
     def add_ip(self, binding, interface, address):
@@ -140,6 +178,19 @@ class ConcurrencyTest(ImportTestCase):
         applier.apply(run, self.user, expected_plan=run.planned.isoformat())
         run.refresh_from_db()
         self.assertEqual(run.status, RunStatusChoices.APPLIED)
+
+
+class TimeoutTest(ImportTestCase):
+    def test_job_timeout_ends_the_whole_apply(self):
+        binding = self.make_binding()
+        binding.options = {'continue_on_error': True}
+        binding.save()
+        run = self.plan(binding, data_of(BRANCH))
+        with mock.patch.object(applier.Applier, 'write', side_effect=JobTimeoutException('too slow')), \
+                self.assertRaises(JobTimeoutException):
+            self.apply(run)
+        run.refresh_from_db()
+        self.assertEqual(run.status, RunStatusChoices.PLANNED)
 
 
 class MatchTest(ImportTestCase):
@@ -241,6 +292,29 @@ class ReviewTest(ImportTestCase):
         self.assertEqual(run.changes.get(key='interface/wan1').decision, 'skipped')
         self.assertEqual(run.changes.get(key='interface/port15').decision, 'approved')
         self.assertTrue(any('kept from the previous plan' in n for n in run.summary['notes']))
+
+    def test_planning_again_reviews_an_edited_removal_and_keeps_needs_review(self):
+        binding, _ = self.first_import()
+        data = data_of(HQ)
+        data['interfaces'] = [i for i in data['interfaces'] if i['name'] != 'port15']
+        data['interfaces'].append({**interface(data, 'wan1'), 'name': 'port99', 'ip': None})
+        run = self.plan(binding, data)
+        run.changes.filter(key='interface/port15').update(decision='approved', decided_by=self.user)
+        self.assertEqual(run.changes.get(key='interface/port99').decision, 'approved')
+        run.changes.filter(key='interface/port99').update(decision='pending', decided_by=self.user)
+
+        self.edit_in_netbox(Interface.objects.get(device=binding.device, name='port15'), label='in use')
+        planner.plan(run)
+        self.assertEqual(run.changes.get(key='interface/port15').decision, 'pending')
+        self.assertEqual(run.changes.get(key='interface/port99').decision, 'pending')
+
+    def test_a_mistyped_option_stops_the_plan(self):
+        binding = self.make_binding()
+        binding.options = {'default_delete_action': 'unmanaged'}
+        binding.save()
+        run = self.make_run(binding, data_of(BRANCH))
+        with self.assertRaisesMessage(planner.PlanError, 'default_delete_action must be one of'):
+            planner.plan(run)
 
     def test_reference_like_text_is_written_as_text(self):
         data = data_of(HQ)

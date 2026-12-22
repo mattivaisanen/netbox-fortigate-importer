@@ -256,6 +256,16 @@ class ViewTest(ViewBase):
         self.assertNotIn(self.marks[0], report, 'the password')
         self.assertNotIn(self.marks[1], report, 'the configuration text')
 
+    def test_oversized_upload_gets_a_message(self):
+        with mock.patch('netbox_fortigate_importer.views.max_upload_bytes', return_value=100):
+            response = self.upload(read(BRANCH))
+            self.assertEqual(response.status_code, 413)
+            self.assertIn('larger than', response.json()['error'])
+            response = self.client.post(reverse('plugins-api:netbox_fortigate_importer-api:importrun-upload'),
+                                        {'file': SimpleUploadedFile('fw.conf', read(BRANCH))})
+            self.assertEqual(response.status_code, 413, response.content)
+        self.assertFalse(ImportRun.objects.exists())
+
     def test_not_a_configuration(self):
         response = self.upload(b'\x00\x01\x02binary', name='photo.jpg')
         self.assertEqual(response.status_code, 400)
@@ -388,6 +398,7 @@ class JobTest(ViewBase):
         FortiGateBinding.objects.create(name='Branch', device=device, serial='FGT60FTK21005678')
         self.upload(read(BRANCH))
         run = ImportRun.objects.get()
+        self.assertEqual(run.binding.firmware, '', 'the FortiGate follows the apply, not the upload')
         ImportRunJob.enqueue(instance=run, user=self.user, immediate=True, action='dry-run')
         run.refresh_from_db()
         self.assertIn('applied', run.dry_run['counts'])
@@ -395,3 +406,4 @@ class JobTest(ViewBase):
         run.refresh_from_db()
         self.assertEqual(run.status, RunStatusChoices.APPLIED)
         self.assertEqual(run.jobs.count(), 2)
+        self.assertEqual(FortiGateBinding.objects.get().firmware, '7.2.8')

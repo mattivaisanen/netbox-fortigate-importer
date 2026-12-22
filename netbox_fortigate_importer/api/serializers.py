@@ -15,6 +15,7 @@ from ..models import (
     PlannedChange,
     RunStatusChoices,
 )
+from ..settings import option_problems
 
 
 class FortiGateBindingSerializer(TaggableModelSerializer, ChangeLogMessageSerializer, ValidatedModelSerializer):
@@ -34,6 +35,12 @@ class FortiGateBindingSerializer(TaggableModelSerializer, ChangeLogMessageSerial
         )
         read_only_fields = ('serial', 'hostname', 'model_code', 'firmware', 'multi_vdom')
         brief_fields = ('id', 'url', 'display', 'name', 'description')
+
+    def validate_options(self, value):
+        problems = option_problems(value)
+        if problems:
+            raise serializers.ValidationError(problems)
+        return value
 
 
 class ImportRunSerializer(ValidatedModelSerializer):

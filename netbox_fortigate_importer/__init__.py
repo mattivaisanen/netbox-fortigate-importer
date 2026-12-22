@@ -14,7 +14,7 @@ class FortiGateImporterConfig(PluginConfig):
     name = 'netbox_fortigate_importer'
     verbose_name = 'FortiGate Importer'
     description = 'Import FortiGate configurations into NetBox, with delta sync, review, dry run and rollback.'
-    version = '0.11.0'
+    version = '0.12.0'
     author = 'Matti'
     base_url = 'fortigate-importer'
     # Only claim what CI tests (.github/workflows/test.yml).
@@ -41,6 +41,8 @@ class FortiGateImporterConfig(PluginConfig):
         # Apply: keep going past failing items (each in its own savepoint)
         # instead of rolling the whole run back.
         'continue_on_error': False,
+        # Longest a dry run, apply or rollback may take, in seconds.
+        'job_timeout': 3600,
         # Write a journal entry on the firewall's device for every apply and rollback.
         'journal_entries': True,
         # Delete import runs older than this many days that nothing needs any
@@ -53,7 +55,8 @@ class FortiGateImporterConfig(PluginConfig):
 
     def ready(self):
         super().ready()
-        from . import integrations, retention  # noqa: F401 - retention registers its daily job
+        # Imported to register the daily job and the settings check.
+        from . import integrations, retention, settings  # noqa: F401
 
         integrations.connect()
 

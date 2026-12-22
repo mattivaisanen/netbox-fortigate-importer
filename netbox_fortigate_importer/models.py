@@ -16,7 +16,6 @@ normal checks. See DEVELOPER.md "Working with netbox-change-approval".
   FortiGate object, and the field values it last wrote. The basis of the
   three-way delta.
 """
-import uuid
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -186,8 +185,9 @@ class FortiGateBinding(JournalingMixin, TagsMixin, ChangeLoggedModel):
         return get_setting(key)
 
     @property
-    def last_run(self):
-        return self.runs.exclude(status=RunStatusChoices.DISCARDED).order_by('-created').first()
+    def last_runs(self):
+        """Its imports, newest first, without discarded ones."""
+        return self.runs.exclude(status=RunStatusChoices.DISCARDED).order_by('-created')
 
 
 class ImportRun(JobsMixin, BaseModel):
@@ -269,10 +269,6 @@ class ImportRun(JobsMixin, BaseModel):
     def can_rollback(self):
         return self.status in (RunStatusChoices.APPLIED, RunStatusChoices.PENDING_APPROVAL) \
             and self.apply_request_id is not None
-
-    def new_request_id(self):
-        self.apply_request_id = uuid.uuid4()
-        return self.apply_request_id
 
 
 class PlannedChange(models.Model):

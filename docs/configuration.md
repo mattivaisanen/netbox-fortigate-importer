@@ -20,8 +20,12 @@ PLUGINS_CONFIG = {
 | `import_tag` | str | `"fortigate-import"` | Tag added to every object the importer creates. |
 | `default_delete_action` | str | `"delete"` | What a firewall object that disappeared proposes for its NetBox object: `delete`, `unmanage` (keep it, stop syncing) or `deprecate` (status "deprecated" where the model has one, otherwise delete). Deletes always wait for review. |
 | `continue_on_error` | bool | `False` | When applying, keep going past items that fail (each in its own savepoint) instead of rolling the whole run back. |
+| `job_timeout` | int | `3600` | Longest a dry run, apply or rollback may take, in seconds. An apply that takes longer stops and changes nothing. |
 | `journal_entries` | bool | `True` | Write a journal entry on the firewall's device for every apply and rollback. |
 | `run_retention_days` | int | `90` | A daily job deletes import runs older than this, except busy runs, runs waiting for approval, each FortiGate's latest run and applied runs NetBox's change log can still roll back. `0` keeps every run. `manage.py prune_fortigate_runs [--days N] [--dry-run]` does the same by hand. |
+
+Wrong values are reported by `manage.py check` and `manage.py migrate`. An
+import is not planned while one of its options is wrong.
 
 Per-firewall overrides of `auto_approve_creates`, `vrf_per_vdom`,
 `create_connected_prefixes`, `config_context`, `continue_on_error` and
@@ -32,12 +36,20 @@ FortiGate's `options`), as is the RIR used for new ASNs.
 
 | Permission | Allows |
 | --- | --- |
-| `netbox_fortigate_importer.add_importrun` | Uploading configurations |
+| `netbox_fortigate_importer.add_importrun` | Uploading configurations. Without view permission on a FortiGate, its configuration is not matched to it. |
 | `netbox_fortigate_importer.change_importrun` | Planning again, discarding runs |
 | `netbox_fortigate_importer.change_plannedchange` | Reviewing (approve, skip, keep NetBox) |
 | `netbox_fortigate_importer.apply_importrun` | Dry runs and applying |
 | `netbox_fortigate_importer.rollback_importrun` | Rolling back |
 | `netbox_fortigate_importer.add_fortigatebinding` | Linking a configuration to a device, or to a new device (which the apply creates) |
+
+Constraints on these permissions apply to each run, planned change or
+FortiGate, for example only runs of one site's firewalls:
+`{"binding__device__site__slug": "branch-1"}`.
+
+A plan shows the current NetBox values of the objects it would change.
+Anyone who may view the run sees them, also without view permission on
+those objects.
 
 Applying writes NetBox objects as the user who applied the run, with that
 user's NetBox permissions: each object needs the add, change or delete
@@ -46,3 +58,15 @@ these sites") are checked before and after the write, like a form. An item
 the user may not write fails with a message. Rollback checks the rolling
 back user the same way. With netbox-change-approval installed, its approval
 rules apply to those writes too.
+
+## REST API
+
+Under `/api/plugins/fortigate-importer/`:
+
+| Path | Use |
+| --- | --- |
+| `fortigates/` | The FortiGates and their import options |
+| `runs/` | Import runs |
+| `runs/upload/` | `POST` a configuration (multipart: `file`, `password`, `device`) |
+| `runs/<id>/plan/`, `dry-run/`, `apply/`, `rollback/` | `POST` to act on a run. The last three are queued as background jobs. |
+| `changes/` | Planned changes. `PATCH` the `decision` while the run is ready for review. |

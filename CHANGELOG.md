@@ -1,12 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-22)
+
+New:
+
+- `job_timeout` sets how long a dry run, apply or rollback may take, one
+  hour by default. Before, NetBox's own limit (5 minutes by default) also
+  stopped large imports.
+- `manage.py check` warns about wrong settings.
+
+Changed:
+
+- Constraints on the change, apply and rollback permissions apply to each
+  import, and those on the review permission to each planned change.
+- An upload is only matched to FortiGates the uploader may view. Others
+  choose the device themselves.
+- The device page and the "Managed by FortiGate" panel only show FortiGates
+  and imports the user may view.
+- An import is not planned while an import option has an unknown value. The
+  REST API refuses such options on a FortiGate.
+- A FortiGate's serial number, hostname and firmware are updated when an
+  import is applied, not when it is uploaded.
+- Python 3.12 or later is required, as in NetBox itself.
 
 Fixed:
 
 - An import can be rolled back even when something fails right after it is
   written to NetBox, such as sending a webhook or a stopped worker. Before,
   the run kept the status "Ready for review" and could not be rolled back.
+- Planning again asks for a new review of an approved removal when the
+  object was edited in NetBox since.
+- Planning again no longer approves new objects that were sent back to
+  review.
+- A job that runs out of time is reported as such, not as a failed item.
+- A file over `max_upload_mb` gives a clear message instead of a server
+  error.
+- Some texts were always shown in NetBox's default language.
 
 ## 0.11.0 (2026-11-21)
 

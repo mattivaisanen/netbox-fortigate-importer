@@ -21,12 +21,13 @@ from utilities.request import safe_for_redirect
 from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
 
 from . import compare, dependencies, filtersets, forms, jobs, planner, services, tables
+from .applier import may, require
 from .jobs import active_job
 from .mappers import MapperError
 from .models import ActionChoices, DecisionChoices, FortiGateBinding, ImportRun, PlannedChange, RunStatusChoices
 from .parser import ParseError
 from .parser.files import ConfigFileError, PasswordRequired, UnsupportedEncryption
-from .settings import get_setting
+from .settings import get_number, max_upload_bytes
 
 #
 # FortiGates (bindings)
@@ -47,7 +48,8 @@ class FortiGateBindingView(generic.ObjectView):
     actions = (EditObject, DeleteObject)
 
     def get_extra_context(self, request, instance):
-        runs = tables.ImportRunTable(instance.runs.select_related('created_by', 'applied_by').defer('data')[:20])
+        runs = tables.ImportRunTable(instance.runs.restrict(request.user, 'view')
+                                     .select_related('created_by', 'applied_by').defer('data')[:20])
         runs.configure(request)
         managed = instance.managed_objects.values('object_type__app_label', 'object_type__model')
         counts = {}
@@ -93,16 +95,25 @@ class InMemoryUploadHandler(MemoryFileUploadHandler):
     """
 
     def handle_raw_input(self, input_data, META, content_length, boundary, encoding=None):
-        limit = int(get_setting('max_upload_mb') or 50) * 1024 * 1024
-        if content_length and content_length > limit:
-            raise StopUpload(connection_reset=True)
         self.activated = True
 
     def receive_data_chunk(self, raw_data, start):
-        limit = int(get_setting('max_upload_mb') or 50) * 1024 * 1024
-        if start + len(raw_data) > limit:
+        # The views check the size first (too_large()); this stops a request
+        # that does not tell its real size.
+        if start + len(raw_data) > max_upload_bytes():
             raise StopUpload(connection_reset=True)
         return super().receive_data_chunk(raw_data, start)
+
+
+def too_large(request):
+    """The message for an upload over max_upload_mb, read from the request's headers, or None."""
+    try:
+        size = int(request.META.get('CONTENT_LENGTH') or 0)
+    except ValueError:
+        return None
+    if size <= max_upload_bytes():
+        return None
+    return _('The file is larger than {limit} MB.').format(limit=get_number('max_upload_mb'))
 
 
 def _wants_json(request):
@@ -122,7 +133,7 @@ class ImportRunUploadView(ConditionalLoginRequiredMixin, View):
         if not request.user.has_perm('netbox_fortigate_importer.add_importrun'):
             raise PermissionDenied
         return render(request, self.template_name, {
-            'form': forms.UploadForm(), 'max_upload_mb': get_setting('max_upload_mb'),
+            'form': forms.UploadForm(), 'max_upload_mb': get_number('max_upload_mb'),
         })
 
     @method_decorator(sensitive_post_parameters('password'))
@@ -130,6 +141,10 @@ class ImportRunUploadView(ConditionalLoginRequiredMixin, View):
         # Replace the upload handlers before anything reads the body (CSRF
         # included, hence csrf_exempt here and csrf_protect inside).
         request.upload_handlers = [InMemoryUploadHandler(request)]
+        # Before the body is read too, so nothing of a huge file is.
+        error = too_large(request)
+        if error:
+            return self.failed(request, error, status=413)
         return csrf_protect(self._post)(request)
 
     @method_decorator(sensitive_variables())
@@ -162,21 +177,23 @@ class ImportRunUploadView(ConditionalLoginRequiredMixin, View):
                 upload.close()
         else:
             error = '; '.join(' '.join(v) for v in form.errors.values())
+        return self.failed(request, error, password_required)
+
+    def failed(self, request, error, password_required=False, status=400):
         if _wants_json(request):
-            return JsonResponse({'error': error, 'password_required': password_required}, status=400)
+            return JsonResponse({'error': error, 'password_required': password_required}, status=status)
         return render(request, self.template_name, {
             'form': forms.UploadForm(), 'error': error, 'password_required': password_required,
-            'max_upload_mb': get_setting('max_upload_mb'),
-        }, status=400)
+            'max_upload_mb': get_number('max_upload_mb'),
+        }, status=status)
 
     @staticmethod
     def _next(request, run):
-        same = compare.same_as(run)
+        same = compare.same_as(run, request.user)
         if same is not None:
             messages.warning(request, same_file_text(same))
         if run.binding_id is None:
             return reverse('plugins:netbox_fortigate_importer:importrun_bind', args=[run.pk])
-        services.refresh_binding(run.binding, run.info)
         try:
             planner.plan(run)
         except (planner.PlanError, MapperError) as exc:
@@ -237,13 +254,12 @@ class ImportRunView(generic.ObjectView):
                               for value, label, color in ActionChoices.CHOICES],
             'active_job': job,
             'no_worker': NO_WORKER if job and job.status == 'pending' and jobs.workers_running() is False else '',
-            'can_apply': instance.can_apply and request.user.has_perm('netbox_fortigate_importer.apply_importrun'),
-            'can_rollback': instance.can_rollback and
-            request.user.has_perm('netbox_fortigate_importer.rollback_importrun'),
+            'can_apply': instance.can_apply and may(request.user, instance, 'apply'),
+            'can_rollback': instance.can_rollback and may(request.user, instance, 'rollback'),
             'can_decide': can_decide,
             'sections': sorted({c for c in instance.changes.values_list('section', flat=True)}),
             'dry_run': instance.dry_run or {},
-            'same_as': compare.same_as(instance),
+            'same_as': compare.same_as(instance, request.user),
         }
 
 
@@ -258,7 +274,7 @@ class ImportRunFirewallChangesView(generic.ObjectView):
         runs = ImportRun.objects.restrict(request.user, 'view').filter(binding_id=instance.binding_id) \
             .exclude(pk=instance.pk).exclude(status=RunStatusChoices.DISCARDED).defer('data')
         against = None
-        if request.GET.get('against', '').isdigit():
+        if request.GET.get('against', '').isdecimal():
             against = runs.filter(pk=request.GET['against']).first()
         if against is None:
             previous = compare.previous_run(instance)
@@ -291,11 +307,16 @@ class ImportRunBulkDeleteView(generic.BulkDeleteView):
 
 
 class _RunActionView(ConditionalLoginRequiredMixin, View):
+    #: A permission on another model the action needs.
     permission = None
+    #: What the user must be allowed to do with this run: change, apply, rollback.
+    run_permission = None
 
     def get_run(self, request, pk):
         run = get_object_or_404(ImportRun.objects.restrict(request.user, 'view'), pk=pk)
         if self.permission and not request.user.has_perm(self.permission):
+            raise PermissionDenied
+        if self.run_permission and not may(request.user, run, self.run_permission):
             raise PermissionDenied
         return run
 
@@ -350,6 +371,7 @@ class ImportRunBindView(_RunActionView):
                 else:
                     services.bind_new_device(run, data['site'], data['role'], data.get('device_type'),
                                              data.get('name'))
+                require(request.user, run.binding, 'add')
         except Exception as exc:  # noqa: BLE001 - shown on the form
             form.add_error(None, str(getattr(exc, 'messages', [exc])[0]))
             return self.render(request, run, form, services.candidate_devices(run.info, request.user))
@@ -365,7 +387,7 @@ class ImportRunBindView(_RunActionView):
 
 @register_model_view(ImportRun, 'plan')
 class ImportRunPlanView(_RunActionView):
-    permission = 'netbox_fortigate_importer.change_importrun'
+    run_permission = 'change'
 
     def post(self, request, pk):
         run = self.get_run(request, pk)
@@ -391,7 +413,7 @@ class ImportRunJobStatusView(_RunActionView):
         })
 
 
-NO_WORKER = _(
+NO_WORKER = gettext_lazy(
     'No NetBox background worker is running, so the job waits in the queue. Start it '
     '(for netbox-docker: docker compose up -d netbox-worker) and the job runs.'
 )
@@ -425,23 +447,23 @@ class _JobView(_RunActionView):
 
 @register_model_view(ImportRun, 'dryrun', path='dry-run')
 class ImportRunDryRunView(_JobView):
-    permission = 'netbox_fortigate_importer.apply_importrun'
+    run_permission = 'apply'
     action = 'dry-run'
-    message = _('Dry run queued. Nothing will be saved.')
+    message = gettext_lazy('Dry run queued. Nothing will be saved.')
 
 
 @register_model_view(ImportRun, 'apply')
 class ImportRunApplyView(_JobView):
-    permission = 'netbox_fortigate_importer.apply_importrun'
+    run_permission = 'apply'
     action = 'apply'
-    message = _('Apply queued.')
+    message = gettext_lazy('Apply queued.')
 
 
 @register_model_view(ImportRun, 'rollback')
 class ImportRunRollbackView(_JobView):
-    permission = 'netbox_fortigate_importer.rollback_importrun'
+    run_permission = 'rollback'
     action = 'rollback'
-    message = _('Rollback queued.')
+    message = gettext_lazy('Rollback queued.')
 
     def allowed(self, run):
         return run.can_rollback
@@ -449,7 +471,7 @@ class ImportRunRollbackView(_JobView):
 
 @register_model_view(ImportRun, 'discard')
 class ImportRunDiscardView(_RunActionView):
-    permission = 'netbox_fortigate_importer.change_importrun'
+    run_permission = 'change'
 
     def post(self, request, pk):
         run = self.get_run(request, pk)
@@ -478,7 +500,8 @@ class ImportRunDecideView(_RunActionView):
         if decision not in labels:
             messages.error(request, _('Unknown decision.'))
             return redirect(run.get_absolute_url())
-        changes = run.changes.exclude(action=ActionChoices.NOOP)
+        editable = run.changes.restrict(request.user, 'change')
+        changes = editable.exclude(action=ActionChoices.NOOP)
         if request.POST.get('scope') == 'filtered':
             # The list's filters come back prefixed, apart from the form's own fields.
             from django.http import QueryDict
@@ -489,7 +512,7 @@ class ImportRunDecideView(_RunActionView):
                     query.setlist(key[2:], request.POST.getlist(key))
             changes = filtersets.PlannedChangeFilterSet(query, queryset=changes).qs
         else:
-            changes = changes.filter(pk__in=request.POST.getlist('pk'))
+            changes = changes.filter(pk__in=[pk for pk in request.POST.getlist('pk') if pk.isdecimal()])
         if decision == DecisionChoices.KEEP_NETBOX:
             changes = changes.filter(action=ActionChoices.CONFLICT)
         return_url = request.POST.get('return_url')
@@ -508,7 +531,7 @@ class ImportRunDecideView(_RunActionView):
                 })
             if missing and choice == 'include':
                 selected += [row.pk for row in missing]
-                changes = run.changes.filter(pk__in=selected)
+                changes = editable.filter(pk__in=selected)
         with transaction.atomic():
             # Waits for an apply that holds the run, then sees its job.
             locked = ImportRun.objects.select_for_update().get(pk=run.pk)
@@ -544,7 +567,7 @@ class PlannedChangeView(generic.ObjectView):
     def get_extra_context(self, request, instance):
         return {
             'can_decide': instance.run.status == RunStatusChoices.PLANNED and instance.writes and
-            request.user.has_perm('netbox_fortigate_importer.change_plannedchange'),
+            may(request.user, instance, 'change'),
             'decisions': [(value, label) for value, label, *_ in DecisionChoices.CHOICES
                           if value != DecisionChoices.KEEP_NETBOX or instance.action == ActionChoices.CONFLICT],
             'dry_run': (instance.run.dry_run or {}).get('items', {}).get(instance.key),

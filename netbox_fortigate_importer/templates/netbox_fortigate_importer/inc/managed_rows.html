@@ -2,11 +2,11 @@
 {% load i18n %}
 <tr><th scope="row">{% trans "FortiGate object" %}</th><td class="font-monospace small text-break">{{ row.key }}</td></tr>
 <tr>
-  <th scope="row">{% trans "Owned fields" %}</th>
+  <th scope="row">{% trans "Managed fields" %}</th>
   <td>
     {% for label, edited in fields %}
       {% if edited %}
-        <span class="badge text-bg-orange fgi-edited" title="{% trans 'Edited in NetBox since the last import. The next import will ask what to keep.' %}"><i class="mdi mdi-pencil"></i> {{ label }}</span>
+        <span class="badge text-bg-orange fgi-edited" title="{% trans 'Edited in NetBox since the last import. In the next import, you must select which value to keep.' %}"><i class="mdi mdi-pencil"></i> {{ label }}</span>
       {% else %}
         <span class="badge text-bg-secondary">{{ label }}</span>
       {% endif %}

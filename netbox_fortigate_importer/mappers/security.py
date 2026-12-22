@@ -164,7 +164,7 @@ class SecurityMapper:
             return 'address_range', Ref(key)
         bits = ipaddress.ip_address(start).max_prefixlen
         if self.range_overlaps(vrf_key, start, end):
-            ctx.note(f'{label}: {start}-{end} overlaps another IP range in NetBox, left out of NAT')
+            ctx.note(f'{label}: {start}-{end} overlaps another IP range in NetBox, so it is not used in NAT')
             return None, None
         vrf = Ref(vrf_key) if vrf_key else None
         self.add(Desired(
@@ -269,8 +269,8 @@ class VdomMapper:
             if name in self.addresses:
                 continue
             if kind in UNSUPPORTED_ADDRESS:
-                self.ctx.note(f'Address {name} ({self.vdom}): netbox-security has no {UNSUPPORTED_ADDRESS[kind]}, '
-                              'skipped')
+                self.ctx.note(f'Address {name} ({self.vdom}): skipped because netbox-security does not '
+                              f'support {UNSUPPORTED_ADDRESS[kind]}')
                 continue
             if kind in ('ipmask', 'ipprefix', 'interface-subnet') and item.get('prefix'):
                 network = str(ipaddress.ip_network(item['prefix'], strict=False))
@@ -293,16 +293,18 @@ class VdomMapper:
                 try:
                     validate_fqdn(item['fqdn'])
                 except ValidationError:
-                    self.ctx.note(f'Address {name} ({self.vdom}): "{item["fqdn"]}" is not a valid DNS name, skipped')
+                    self.ctx.note(f'Address {name} ({self.vdom}): skipped because "{item['fqdn']}" is not a '
+                                  'valid DNS name')
                     continue
                 self.addresses[name] = ('address', self.address(name, item['comment'], dns_name=item['fqdn']))
             else:
-                self.ctx.note(f'Address {name} ({self.vdom}): type {kind} without an address, skipped')
+                self.ctx.note(f'Address {name} ({self.vdom}): skipped because type {kind} has no address')
         for vip in self.data.get('vips', []):
             mapped = vip.get('mapped') or []
             if vip['name'] in self.addresses or len(mapped) != 1 or not mapped[0].get('start'):
                 if vip['name'] not in self.addresses and vip.get('type') == 'static-nat':
-                    self.ctx.note(f'VIP {vip["name"]} ({self.vdom}): no single mapped address, not usable in policies')
+                    self.ctx.note(f"VIP {vip['name']} ({self.vdom}): cannot be used in policies, because it "
+                                  "does not have exactly one mapped address")
                 continue
             start, end = mapped[0]['start'], mapped[0].get('end') or mapped[0]['start']
             try:
@@ -342,7 +344,7 @@ class VdomMapper:
                 else:
                     missing.append(member)
             if missing:
-                self.ctx.note(f'Address group {name} ({self.vdom}): left out {", ".join(missing)}')
+                self.ctx.note(f"Address group {name} ({self.vdom}): not imported: {', '.join(missing)}")
             if group.get('exclude'):
                 self.ctx.note(f'Address group {name} ({self.vdom}): excluded members are not imported')
             key = f'{self.base}/set/{name}'
@@ -404,7 +406,7 @@ class VdomMapper:
             dst_ports = expand_ports(dst, 'dst')
             src_ports = expand_ports(src, 'src')
             if dst_ports is None or src_ports is None:
-                spec.append('(port range too wide to list)')
+                spec.append('(the port range is too large to list)')
             description = '; '.join(x for x in [item.get('comment'), ', '.join(spec)] if x)
             key = f'{self.base}/application/{name}'
             self.new('application', key, section='security', label=f'Application {name}',
@@ -432,7 +434,7 @@ class VdomMapper:
                 kind, key = self.services.get(member, (None, None))
                 (apps if kind == 'application' else sets if kind else missing).append(Ref(key) if kind else member)
             if missing:
-                self.ctx.note(f'Service group {name} ({self.vdom}): left out {", ".join(missing)}')
+                self.ctx.note(f"Service group {name} ({self.vdom}): not imported: {', '.join(missing)}")
             key = f'{self.base}/application-set/{name}'
             self.new('applicationset', key, section='security', label=f'Application set {name}',
                      fields={'name': name, 'identifier': self.identifier,
@@ -516,7 +518,8 @@ class VdomMapper:
             if policy.get('schedule') not in (None, '', 'always'):
                 extra.append(f'schedule {policy["schedule"]}')
             if missing:
-                self.ctx.note(f'Policy {policy["id"]} ({self.vdom}): left out {", ".join(dict.fromkeys(missing))}')
+                self.ctx.note(f"Policy {policy['id']} ({self.vdom}): not imported: "
+                              f"{', '.join(dict.fromkeys(missing))}")
             description = _text('; '.join(x for x in [f'FortiGate policy {policy["id"]}', *extra,
                                                       policy.get('comments')] if x))
             for src_intf in policy['srcintf'] or ['any']:

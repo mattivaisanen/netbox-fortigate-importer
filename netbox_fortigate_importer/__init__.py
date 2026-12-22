@@ -13,7 +13,10 @@ from netbox.plugins import PluginConfig
 class FortiGateImporterConfig(PluginConfig):
     name = 'netbox_fortigate_importer'
     verbose_name = 'FortiGate Importer'
-    description = 'Import FortiGate configurations into NetBox, with delta sync, review, dry run and rollback.'
+    description = (
+        'Import FortiGate configurations into NetBox. Later imports show only what changed. You can review, '
+        'test and roll back each import.'
+    )
     version = '0.12.0'
     author = 'Matti'
     base_url = 'fortigate-importer'

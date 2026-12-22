@@ -13,18 +13,18 @@ from .models import FortiGateBinding, RunStatusChoices
 #: Per-firewall overrides of plugin settings shown on the FortiGate form.
 OPTION_FIELDS = {
     'auto_approve_creates': _('Approve new objects automatically'),
-    'vrf_per_vdom': _('One VRF per VDOM'),
+    'vrf_per_vdom': _('Create one VRF for each VDOM'),
     'create_connected_prefixes': _('Create prefixes for connected networks'),
-    'config_context': _('Put system settings in the config context'),
-    'continue_on_error': _('Keep going past failed items'),
+    'config_context': _('Save system settings in the config context'),
+    'continue_on_error': _('Continue if a change fails'),
 }
 DEFAULT = ''
 TRI_STATE = ((DEFAULT, _('Plugin default')), ('true', _('Yes')), ('false', _('No')))
 DELETE_ACTIONS = (
     (DEFAULT, _('Plugin default')),
     ('delete', _('Delete (after review)')),
-    ('deprecate', _('Mark deprecated (after review)')),
-    ('unmanage', _('Keep in NetBox, stop managing')),
+    ('deprecate', _('Mark as deprecated (after review)')),
+    ('unmanage', _('Keep in NetBox and stop managing')),
 )
 
 
@@ -35,10 +35,10 @@ class FortiGateBindingForm(NetBoxModelForm):
     )
     asn_rir = DynamicModelChoiceField(
         label=_('RIR for new ASNs'), queryset=RIR.objects.all(), required=False,
-        help_text=_('Private AS numbers go under an RIR "Private" when this is empty.'),
+        help_text=_('Leave blank to use a RIR with the name "Private" for private AS numbers.'),
     )
     default_delete_action = forms.ChoiceField(
-        label=_('When an object disappears'), choices=DELETE_ACTIONS, required=False,
+        label=_('When an object is no longer in the configuration'), choices=DELETE_ACTIONS, required=False,
     )
     comments = CommentField()
 
@@ -103,7 +103,8 @@ class UploadForm(forms.Form):
     password = forms.CharField(
         label=_('Backup password'), required=False, strip=False,
         widget=forms.PasswordInput(attrs={'autocomplete': 'off'}),
-        help_text=_('Only for encrypted backups. Used once to read the file, never saved.'),
+        help_text=_('Required only for encrypted backups. The password is used once to read the file and is '
+                    'never saved.'),
     )
 
 
@@ -120,16 +121,17 @@ class BindForm(forms.Form):
     role = DynamicModelChoiceField(queryset=DeviceRole.objects.all(), required=False, label=_('Role'))
     device_type = DynamicModelChoiceField(
         queryset=DeviceType.objects.all(), required=False, label=_('Device type'),
-        help_text=_('Empty: a Fortinet device type named after the model is used (created if missing).'),
+        help_text=_('Leave blank to use a Fortinet device type with the name of the model. If it does not '
+                    'exist, it is created.'),
     )
 
     def clean(self):
         data = super().clean()
         if data.get('mode') == self.MODE_EXISTING:
             if not data.get('device'):
-                self.add_error('device', _('Choose the device.'))
+                self.add_error('device', _('Select the device.'))
         else:
             for name in ('site', 'role'):
                 if not data.get(name):
-                    self.add_error(name, _('Required for a new device.'))
+                    self.add_error(name, _('This field is required for a new device.'))
         return data

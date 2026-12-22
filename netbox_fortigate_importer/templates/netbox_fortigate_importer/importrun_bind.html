@@ -3,7 +3,7 @@
 {% load helpers %}
 {% load i18n %}
 
-{% block title %}{% trans "Which device is this?" %}{% endblock %}
+{% block title %}{% trans "Select the Device" %}{% endblock %}
 
 {% block content %}
 <div class="row">
@@ -13,7 +13,7 @@
       <div class="card-body">
         <p class="text-muted">
           {% blocktrans with model=object.info.model_name|default:object.info.model_code serial=object.info.serial|default:"?" version=object.info.version %}{{ model }}, serial {{ serial }}, FortiOS {{ version }}.{% endblocktrans %}
-          {% trans "No FortiGate in NetBox matches this configuration yet. Choose the device to import it into, or create one. Later imports of this firewall find it by its serial number." %}
+          {% trans "No FortiGate in NetBox matches this configuration. Select the device to import into, or create a new one. Later imports find this firewall by its serial number." %}
         </p>
         {% if candidates %}
         <p class="mb-1"><strong>{% trans "Possible matches" %}</strong></p>
@@ -40,7 +40,7 @@
             {% render_field form.site %}
             {% render_field form.role %}
             {% render_field form.device_type %}
-            <p class="text-muted small">{% trans "Nothing is created yet: the new device is one of the changes in the plan, written when you apply it and removed again by a rollback." %}</p>
+            <p class="text-muted small">{% trans "The new device is not created yet. It is part of the plan, and it is created when you apply the import. A rollback deletes it." %}</p>
           </div>
           <div class="text-end">
             <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>

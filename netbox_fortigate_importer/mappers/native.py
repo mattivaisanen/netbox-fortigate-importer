@@ -339,8 +339,9 @@ class NativeMapper:
         if others:
             shown = ', '.join(others[:8]) + (', …' if len(others) > 8 else '')
             ctx.note(f'{ctx.device} has {len(others)} interfaces that are not in the configuration ({shown}). '
-                     f'They are left as they are; the FortiGate\'s interfaces are created by their own names. '
-                     f'If these are the same ports under other names, rename them in NetBox and plan again.')
+                     'They are not changed. The interfaces of the FortiGate are created with their own '
+                     'names. If these are the same ports with different names, rename them in NetBox and '
+                     'create the plan again.')
 
     def interface_objects(self):
         ctx = self.ctx
@@ -502,7 +503,8 @@ class NativeMapper:
                 if length is None and item.get('ip'):
                     length = int(item['ip'].split('/')[1])
                 if length is None:
-                    ctx.note(f'DHCP server {server["id"]} in {vdom}: no netmask, ranges skipped')
+                    ctx.note(f"DHCP server {server['id']} in {vdom}: the netmask is missing, so its ranges "
+                             "are skipped")
                     continue
                 status = 'active' if server.get('enabled', True) else 'reserved'
                 for index, rng in enumerate(server.get('ranges', [])):
@@ -552,7 +554,7 @@ class NativeMapper:
                         release_only=True, shared=True,
                     ))
             if rir is None:
-                ctx.note(f'AS {asn}: set "RIR for new ASNs" on the FortiGate to import it')
+                ctx.note(f'AS {asn}: to import it, set "RIR for new ASNs" on the FortiGate')
                 continue
             self.add(Desired(
                 key=self.asn_key(asn), model=self.m['asn'], section='routing', label=f'AS {asn}',

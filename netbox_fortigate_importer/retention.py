@@ -64,11 +64,11 @@ class PruneImportRunsJob(JobRunner):
     """Daily: delete old import runs, when run_retention_days is set."""
 
     class Meta:
-        name = 'Prune FortiGate import runs'
+        name = 'Delete old FortiGate imports'
 
     def run(self, *args, **kwargs):
         days = get_number('run_retention_days')
         if not days:
-            self.logger.info('run_retention_days is 0: keeping every import run')
+            self.logger.info('run_retention_days is 0, so all imports are kept')
             return
-        self.logger.info(f'Deleted {prune(days)} import runs older than {days} days')
+        self.logger.info(f'Deleted imports older than {days} days: {prune(days)}')

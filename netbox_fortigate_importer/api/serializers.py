@@ -82,4 +82,6 @@ class PlannedChangeSerializer(ValidatedModelSerializer):
 class UploadSerializer(serializers.Serializer):
     file = serializers.FileField()
     password = serializers.CharField(required=False, allow_blank=True, write_only=True, trim_whitespace=False)
-    device = serializers.IntegerField(required=False, help_text='Device to import into, when no FortiGate matches.')
+    device = serializers.IntegerField(required=False, help_text=(
+        'The device to import into, if no FortiGate matches the configuration.'
+    ))

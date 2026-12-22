@@ -45,7 +45,7 @@ class RunStatusChoices(ChoiceSet):
 
     CHOICES = (
         (PARSED, _('Parsed'), 'cyan'),
-        (PLANNING, _('Planning'), 'blue'),
+        (PLANNING, _('Creating plan'), 'blue'),
         (PLANNED, _('Ready for review'), 'yellow'),
         (APPLYING, _('Applying'), 'blue'),
         (APPLIED, _('Applied'), 'green'),
@@ -54,7 +54,7 @@ class RunStatusChoices(ChoiceSet):
         (ROLLING_BACK, _('Rolling back'), 'blue'),
         (ROLLED_BACK, _('Rolled back'), 'gray'),
         (DISCARDED, _('Discarded'), 'gray'),
-        (SUPERSEDED, _('Superseded'), 'gray'),
+        (SUPERSEDED, _('Replaced by a newer import'), 'gray'),
     )
 
     #: A run in one of these may still be applied.
@@ -76,7 +76,7 @@ class ActionChoices(ChoiceSet):
     CHOICES = (
         (CREATE, _('Create'), 'green'),
         (UPDATE, _('Update'), 'blue'),
-        (ADOPT, _('Adopt'), 'cyan'),
+        (ADOPT, _('Link existing'), 'cyan'),
         (DELETE, _('Delete'), 'red'),
         (UNMANAGE, _('Stop managing'), 'gray'),
         (DEPRECATE, _('Deprecate'), 'orange'),
@@ -99,7 +99,7 @@ class DecisionChoices(ChoiceSet):
         (PENDING, _('Needs review'), 'yellow'),
         (APPROVED, _('Approved'), 'green'),
         (SKIPPED, _('Skipped'), 'gray'),
-        (KEEP_NETBOX, _('Keep NetBox'), 'cyan'),
+        (KEEP_NETBOX, _('Keep NetBox values'), 'cyan'),
     )
 
 
@@ -134,7 +134,7 @@ class FortiGateBinding(JournalingMixin, TagsMixin, ChangeLoggedModel):
     device = models.ForeignKey(
         to='dcim.Device', on_delete=models.PROTECT, related_name='fortigate_bindings',
         null=True, blank=True, verbose_name=_('device'),
-        help_text=_('Empty until the first apply creates the new device.'),
+        help_text=_('This is blank until the first import is applied and the new device is created.'),
     )
     #: For a firewall that is not in NetBox yet: how to create its device
     #: ({'name', 'site', 'role', 'device_type'}, pks). The device is a planned
@@ -143,7 +143,7 @@ class FortiGateBinding(JournalingMixin, TagsMixin, ChangeLoggedModel):
     virtual_chassis = models.ForeignKey(
         to='dcim.VirtualChassis', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='fortigate_bindings', verbose_name=_('virtual chassis'),
-        help_text=_('HA cluster this firewall belongs to.'),
+        help_text=_('The HA cluster that this firewall belongs to.'),
     )
     serial = models.CharField(verbose_name=_('serial number'), max_length=50, blank=True)
     hostname = models.CharField(verbose_name=_('hostname'), max_length=100, blank=True)
@@ -155,7 +155,7 @@ class FortiGateBinding(JournalingMixin, TagsMixin, ChangeLoggedModel):
     asn_rir = models.ForeignKey(
         to='ipam.RIR', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
         verbose_name=_('RIR for new ASNs'),
-        help_text=_('RIR to file BGP AS numbers under when the importer creates them.'),
+        help_text=_('The RIR for new BGP AS numbers that the importer creates.'),
     )
     description = models.CharField(verbose_name=_('description'), max_length=200, blank=True)
     comments = models.TextField(verbose_name=_('comments'), blank=True)
@@ -174,7 +174,7 @@ class FortiGateBinding(JournalingMixin, TagsMixin, ChangeLoggedModel):
     def clean(self):
         super().clean()
         if self.device_id is None and not self.new_device:
-            raise ValidationError({'device': _('Choose the device.')})
+            raise ValidationError({'device': _('Select the device.')})
 
     def option(self, key):
         """A per-firewall option, falling back to the plugin setting."""
@@ -240,8 +240,8 @@ class ImportRun(JobsMixin, BaseModel):
 
     class Meta:
         ordering = ('-created',)
-        verbose_name = _('import run')
-        verbose_name_plural = _('import runs')
+        verbose_name = _('import')
+        verbose_name_plural = _('imports')
         permissions = (
             ('apply_importrun', 'Can apply import runs'),
             ('rollback_importrun', 'Can roll back import runs'),
@@ -346,7 +346,7 @@ class PlannedChange(models.Model):
     def clean(self):
         super().clean()
         if self.decision == DecisionChoices.KEEP_NETBOX and self.action != ActionChoices.CONFLICT:
-            raise ValidationError({'decision': _('"Keep NetBox" only applies to conflicts.')})
+            raise ValidationError({'decision': _('"Keep NetBox values" can only be used for conflicts.')})
 
 
 class ManagedObject(models.Model):

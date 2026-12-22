@@ -31,12 +31,12 @@
   </h2>
   <div class="card-body">
     <p class="text-muted small mb-2">
-      {% trans "What changed in the FortiGate's own configuration between the two uploads, whatever NetBox has. Secrets are never stored, so changed passwords and keys do not show." %}
+      {% trans "Shows what changed in the FortiGate configuration between the two uploads. Changes in NetBox are not included. Passwords and keys are never saved, so changes to them are not shown." %}
     </p>
     {% if not against %}
-      <span class="text-muted">{% trans "This is the first import of this FortiGate: nothing to compare with." %}</span>
+      <span class="text-muted">{% trans "This is the first import of this FortiGate, so there is no earlier import to compare with." %}</span>
     {% elif not sections %}
-      <span class="text-success"><i class="mdi mdi-check-circle-outline"></i> {% trans "No changes: both imports have the same configuration." %}</span>
+      <span class="text-success"><i class="mdi mdi-check-circle-outline"></i> {% trans "No changes. Both imports have the same configuration." %}</span>
     {% else %}
       <div class="d-flex gap-2">
         {% if counts.added %}<span class="badge text-bg-green fs-6">{% trans "Added" %}: {{ counts.added }}</span>{% endif %}

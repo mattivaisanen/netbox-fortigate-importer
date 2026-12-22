@@ -28,6 +28,11 @@ Changed:
 - The New Import page moved to `/plugins/fortigate-importer/upload/`. The
   old address still works.
 - Python 3.12 or later is required, as in NetBox itself.
+- All texts are reviewed and use clear, standard English. *Import Runs* is now
+  *Imports*, *Adopt* is *Link existing*, *Superseded* is *Replaced by a newer
+  import* and *Plan Again* is *Create Plan Again*. Stored values, settings and
+  API fields keep their names; column headings in exports and label texts in
+  the API follow the new texts.
 
 Fixed:
 

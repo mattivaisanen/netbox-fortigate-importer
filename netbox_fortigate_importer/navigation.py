@@ -14,7 +14,7 @@ menu = PluginMenu(
             ),
             PluginMenuItem(
                 link='plugins:netbox_fortigate_importer:importrun_list',
-                link_text=_('Import Runs'),
+                link_text=_('Imports'),
                 permissions=['netbox_fortigate_importer.view_importrun'],
             ),
         )),

@@ -31,9 +31,9 @@ class ImportRunJob(JobRunner):
         except Exception as exc:
             # Shown on the run's page, not only in the job's log.
             label = {'dry-run': 'Dry run', 'apply': 'Apply', 'rollback': 'Rollback'}.get(action, action)
-            text = f'{label} did not run: {error_text(exc)}'
+            text = f'The job "{label}" did not run: {error_text(exc)}'
             if isinstance(exc, JobTimeoutException):
-                text += ' Raise the job_timeout setting and try again.'
+                text += ' Increase the job_timeout setting and try again.'
             ImportRun.objects.filter(pk=run.pk).update(error=text[:2000])
             raise
 
@@ -52,7 +52,7 @@ class ImportRunJob(JobRunner):
                 self.logger.warning(run.error)
         elif action == 'rollback':
             count = rollback.rollback(run, user)
-            self.logger.info(f'Rolled back {count} changes')
+            self.logger.info(f'Changes rolled back: {count}')
         else:
             raise ValueError(f'unknown action {action}')
 
@@ -79,8 +79,8 @@ def enqueue(run, user, action):
     except Exception as exc:  # noqa: BLE001 - shown to the user instead of a server error
         logger.exception('Could not queue %s for import run %s', action, run.pk)
         raise QueueError(
-            f'NetBox could not queue the job: {error_text(exc)}. Check that NetBox\'s database, Redis and '
-            f'background worker (netbox-worker) are healthy, then try again.'
+            f'NetBox could not start the job: {error_text(exc)}. Check that the NetBox database, Redis and '
+            'the background worker (netbox-worker) are running, and then try again.'
         ) from exc
 
 

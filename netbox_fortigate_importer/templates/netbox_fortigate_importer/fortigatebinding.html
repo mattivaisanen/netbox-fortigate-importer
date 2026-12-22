@@ -40,7 +40,7 @@
         <tr>
           <th scope="row"><code>{{ key }}</code></th>
           <td>{% if value is True or value is False %}{% checkmark value %}{% else %}{{ value|placeholder }}{% endif %}
-            {% if key in object.options %}<span class="badge text-bg-blue">{% trans "set here" %}</span>{% endif %}</td>
+            {% if key in object.options %}<span class="badge text-bg-blue">{% trans "set for this FortiGate" %}</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </table>
@@ -51,7 +51,7 @@
         {% for label, count in managed_counts %}
         <tr><td><code>{{ label }}</code></td><td class="text-end">{{ count }}</td></tr>
         {% empty %}
-        <tr><td class="text-muted">{% trans "Nothing imported yet." %}</td></tr>
+        <tr><td class="text-muted">{% trans "No objects have been imported yet." %}</td></tr>
         {% endfor %}
       </table>
     </div>

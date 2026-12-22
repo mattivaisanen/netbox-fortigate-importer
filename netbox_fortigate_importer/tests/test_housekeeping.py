@@ -44,7 +44,7 @@ class RetentionTest(ImportTestCase):
     def test_command_needs_days(self):
         out = StringIO()
         call_command('prune_fortigate_runs', '--days', '30', '--dry-run', stdout=out)
-        self.assertIn('0 import runs would be deleted', out.getvalue())
+        self.assertIn('Imports that would be deleted: 0.', out.getvalue())
 
 
 class UninstallTest(ImportTestCase):

@@ -105,7 +105,7 @@ class Planner:
         # Refuse instead of guessing: a mistyped setting must never mean "delete".
         problems = option_problems(self.options)
         if problems:
-            raise PlanError(f'Fix the import options first. {" ".join(problems)}')
+            raise PlanError(f"Correct the import options first. {' '.join(problems)}")
         self.managed = {m.key: m for m in self.binding.managed_objects.select_related('object_type')}
         #: key -> pk of the NetBox object, for the keys that exist already.
         self.resolved = {}
@@ -167,7 +167,7 @@ class Planner:
         found = list(desired.model.objects.filter(**query).order_by('pk')[:2])
         if not found:
             return None, ''
-        note = 'NetBox has more than one match; the oldest is used' if len(found) > 1 else ''
+        note = 'NetBox has more than one match. The oldest one is used' if len(found) > 1 else ''
         return found[0], note
 
     def find(self, desired, managed):
@@ -184,7 +184,9 @@ class Planner:
                     return obj, 'managed', ''
             obj, note = self.lookup(desired)
             if obj is not None:
-                return obj, 'adopt', 'the object imported last time is gone; a matching one was found'
+                return obj, 'adopt', (
+                    'the object from the last import no longer exists. A matching object was found'
+                )
             return None, 'gone', 'deleted in NetBox since the last import'
         obj, note = self.lookup(desired)
         if obj is not None:
@@ -253,7 +255,7 @@ class Planner:
                 continue
             vdom = ((managed.fields or {}).get(META) or {}).get('vdom') or ''
             if truncated:
-                held['the configuration looks truncated'] += 1
+                held['the configuration seems to be incomplete'] += 1
                 continue
             if vdom and vdoms and vdom not in vdoms:
                 held[f'VDOM {vdom} is not in this configuration'] += 1
@@ -261,15 +263,19 @@ class Planner:
             order += 1
             rows.append(self.plan_removal(managed, order))
         for reason, count in sorted(held.items()):
-            self.notes.append(f'{reason}: {count} objects missing from it are left alone, not removed. '
-                              'Import a complete configuration to remove them.')
+            self.notes.append(f'{reason}: {count} objects that are missing from it are not removed. To remove '
+                              'them, import a complete configuration.')
         return rows
 
     def truncated(self):
         """The parser said the file ends early: what is missing may just be cut off."""
         data = self.run.data or {}
         # Runs saved before the flag existed only have the warning.
-        return bool(data.get('truncated')) or any('may be truncated' in w for w in data.get('warnings', []))
+        return bool(data.get('truncated')) or any(
+            # 'truncated' is the wording of imports from before 0.12
+            text in warning for warning in data.get('warnings', [])
+            for text in ('may be incomplete', 'may be truncated')
+        )
 
     def find_one(self, desired):
         """(object, how, notes) for one desired object; records its pk."""
@@ -292,7 +298,8 @@ class Planner:
         if obj is not None:
             claim = (model_label(desired.model), obj.pk)
             if claim in self.claimed and not desired.partial:
-                notes.append(f'NetBox object already used for {self.claimed[claim]}; a new one is created')
+                notes.append(f'This NetBox object is already used for {self.claimed[claim]}, so a new one is '
+                             'created')
                 obj, how = None, 'new'
             else:
                 self.claimed[claim] = desired.key
@@ -303,12 +310,13 @@ class Planner:
         managed = self.managed.get(desired.key)
         rekeyed = self.rekeyed.get(desired.key)
         if how == 'elsewhere':
-            self.notes.append(f'{desired.label}: NetBox has it on {self.skipped_elsewhere[desired.key]}, not this '
-                              'firewall; left out. Give each firewall its own VRF to import overlapping addresses.')
+            self.notes.append(f'{desired.label}: not imported, because it belongs to '
+                              f'{self.skipped_elsewhere[desired.key]} in NetBox, not to this firewall. To '
+                              'import overlapping addresses, use a separate VRF for each firewall.')
             return None
         note = notes[-1] if notes else ''
         if obj is None and desired.partial:
-            self.notes.append(f'{desired.label}: {note or "not found"}, skipped')
+            self.notes.append(f"{desired.label}: skipped, {note or 'not found'}")
             return None
 
         raw, want = self.wanted(desired)
@@ -403,7 +411,7 @@ class Planner:
             action=ActionChoices.UNMANAGE, object_type=managed.object_type, object_id=managed.object_id,
             proposed={'flags': meta.get('flags', []), 'order': meta.get('order')},
             last_applied={k: v for k, v in (managed.fields or {}).items() if k != META},
-            note=f'kept: now imported as {new_key}', decision=DecisionChoices.APPROVED,
+            note=f'kept, because it is now imported as {new_key}', decision=DecisionChoices.APPROVED,
             managed_before=managed.snapshot(),
         )
 
@@ -431,10 +439,10 @@ class Planner:
             action, auto, note = ActionChoices.UNMANAGE, True, 'kept in NetBox, no longer managed'
         elif 'shared' in flags and self.other_managers(obj):
             action, auto = ActionChoices.UNMANAGE, True
-            note = f'kept: still managed by {", ".join(self.other_managers(obj))}'
+            note = f"kept, because it is still managed by {', '.join(self.other_managers(obj))}"
         elif meta.get('adopted'):
             action, auto = ActionChoices.UNMANAGE, True
-            note = 'existed in NetBox before the import adopted it: kept, no longer managed'
+            note = 'kept but no longer managed, because it existed in NetBox before the first import'
         else:
             setting = self.options['default_delete_action']
             if setting == 'unmanage':
@@ -529,11 +537,13 @@ def carry_decisions(run, rows):
 def plan(run: ImportRun):
     """Build (or rebuild) the plan of a run. Returns the saved rows."""
     if run.binding_id is None:
-        raise PlanError('Choose the NetBox device this configuration belongs to first.')
+        raise PlanError('Select the NetBox device for this configuration first.')
     if not run.is_idle or run.status not in (RunStatusChoices.PARSED, RunStatusChoices.PLANNED):
-        raise PlanError(f'A run that is "{run.get_status_display()}" cannot be planned again.')
+        raise PlanError('The plan cannot be created again while the import has the status '
+                        f'"{run.get_status_display()}".')
     if busy(run):
-        raise PlanError('This run has a job queued or running. Plan again when it has finished.')
+        raise PlanError('A job for this import is waiting or running. Create the plan again when the job is '
+                        'finished.')
     attach_created_device(run.binding)
     planner = Planner(run)
     ctx = Context(binding=run.binding, data=run.data, options=planner.options)
@@ -545,11 +555,11 @@ def plan(run: ImportRun):
         # free, the run may have changed.
         locked = ImportRun.objects.select_for_update().get(pk=run.pk)
         if locked.status not in (RunStatusChoices.PARSED, RunStatusChoices.PLANNED) or busy(locked):
-            raise PlanError('This run has a job queued or running, or was applied meanwhile; it cannot be '
-                            'planned again now.')
+            raise PlanError('The plan cannot be created again, because a job for this import is waiting or '
+                            'running, or the import was already applied.')
         carried = carry_decisions(run, rows)
         if carried:
-            notes.append(f'{carried} review decisions were kept from the previous plan (unchanged items).')
+            notes.append(f'Decisions kept from the previous plan for items that did not change: {carried}.')
         run.changes.all().delete()
         PlannedChange.objects.bulk_create(rows)
         run.options = planner.options

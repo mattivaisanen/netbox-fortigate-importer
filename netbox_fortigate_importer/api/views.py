@@ -101,7 +101,7 @@ class ImportRunViewSet(NetBoxReadOnlyModelViewSet):
             run = services.ingest(upload.read(), upload.name, request.user,
                                   form.validated_data.get('password') or None)
         except PasswordRequired:
-            return Response({'detail': 'This backup is encrypted: send its password.', 'password_required': True},
+            return Response({'detail': 'This backup is encrypted. Send its password.', 'password_required': True},
                             status=status.HTTP_400_BAD_REQUEST)
         except (ConfigFileError, ParseError) as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -136,9 +136,11 @@ class ImportRunViewSet(NetBoxReadOnlyModelViewSet):
     def _job(self, request, name, permission, allowed):
         run = self._get_run(request, permission)
         if active_job(run):
-            raise ValidationError({'detail': 'This run already has a job queued or running.'})
+            raise ValidationError({'detail': 'A job for this import is already waiting or running.'})
         if not allowed(run):
-            raise ValidationError({'detail': f'Not possible while the run is "{run.get_status_display()}".'})
+            raise ValidationError({'detail': (
+                f'This is not possible while the import has the status "{run.get_status_display()}".'
+            )})
         try:
             job = jobs.enqueue(run, request.user, name)
         except jobs.QueueError as exc:
@@ -174,7 +176,7 @@ class PlannedChangeViewSet(NetBoxReadOnlyModelViewSet):
             # Waits for an apply that holds the run, then sees its job.
             run = ImportRun.objects.select_for_update().get(pk=change.run_id)
             if run.status != RunStatusChoices.PLANNED or jobs.busy(run):
-                raise ValidationError({'decision': 'The run is not ready for review.'})
+                raise ValidationError({'decision': 'The import is not ready for review.'})
             change.decision = serializer.validated_data['decision']
             change.decided_by = request.user
             change.full_clean()

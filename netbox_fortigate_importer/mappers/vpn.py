@@ -87,7 +87,8 @@ class VPNMapper:
         for enc_token, auth_token in p1.get('proposals', []):
             encryption = ENCRYPTION.get(enc_token)
             if encryption is None:
-                self.ctx.note(f'IPsec {p1["name"]}: NetBox has no "{enc_token}" encryption, proposal skipped')
+                self.ctx.note(f'IPsec {p1['name']}: the proposal was skipped because NetBox does not support '
+                              f'"{enc_token}" encryption')
                 continue
             auth = _auth(auth_token, encryption.endswith('gcm'))
             for group in p1.get('dhgroups') or [None]:
@@ -110,7 +111,8 @@ class VPNMapper:
         for enc_token, auth_token in p2.get('proposals', []):
             encryption = ENCRYPTION.get(enc_token)
             if encryption is None and enc_token != 'null':
-                self.ctx.note(f'IPsec {p2["name"]}: NetBox has no "{enc_token}" encryption, proposal skipped')
+                self.ctx.note(f'IPsec {p2['name']}: the proposal was skipped because NetBox does not support '
+                              f'"{enc_token}" encryption')
                 continue
             auth = _auth(auth_token, bool(encryption and encryption.endswith('gcm')))
             if encryption is None and auth is None:
@@ -149,8 +151,8 @@ class VPNMapper:
         if phase2s:
             p2 = phase2s[0]
             if len(phase2s) > 1:
-                ctx.note(f'IPsec {p1["name"]}: NetBox holds one IPsec policy per tunnel, '
-                         f'using phase 2 "{p2["name"]}" of {len(phase2s)}')
+                ctx.note(f'IPsec {p1['name']}: NetBox supports one IPsec policy for each tunnel. Phase 2 '
+                         f'"{p2['name']}" of {len(phase2s)} is used')
             ipsec_policy_name = f'{prefix}{p2["name"]}'
             pfs = (p2.get('dhgroups') or [None])[0] if p2.get('pfs') else None
             self.add(Desired(
@@ -193,7 +195,7 @@ class VPNMapper:
             fields=fields, create_defaults=create, lookup={'name': name}, shared=shared,
         ))
         if not p1.get('route_based'):
-            ctx.note(f'IPsec {p1["name"]} is policy-based: tunnel imported without a termination')
+            ctx.note(f"IPsec {p1['name']} is policy-based, so the tunnel was imported without a termination")
             return
         interface_type = ContentType.objects.get_by_natural_key('dcim', 'interface')
         interface = ctx.interface_ref(p1['name'])

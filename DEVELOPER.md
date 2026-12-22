@@ -83,8 +83,11 @@ and with all of them installed.
    it is compared with the plan; a difference fails the item ("plan
    again"). By default one failure rolls the whole apply back. Events
    queued by a failed item are taken out of NetBox's event queue so no
-   webhook fires for something that was rolled back. A dry run is the
-   same with a rollback at the end. A delete fails when Django's
+   webhook fires for something that was rolled back. The run's status,
+   request ID and item results are saved in the same transaction as the
+   objects, so an applied import can always be rolled back. NetBox sends
+   its events after the commit; a failure there is shown on the run, which
+   stays applied. A dry run is the same with a rollback at the end. A delete fails when Django's
    `Collector` finds that it would also delete something the same apply
    does not delete (an IP someone added to an imported interface).
 10. **Rollback** (`rollback.py`): the change log entries of the apply's

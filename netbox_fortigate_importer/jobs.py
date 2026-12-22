@@ -32,7 +32,6 @@ class ImportRunJob(JobRunner):
 
     def _run(self, run, user, action, planned):
         from . import applier, rollback
-        from .models import RunStatusChoices
 
         if action == 'dry-run':
             applier.apply(run, user, dry_run=True, expected_plan=planned)
@@ -42,7 +41,7 @@ class ImportRunJob(JobRunner):
             applier.apply(run, user, expected_plan=planned)
             run.refresh_from_db()
             self.logger.info(f'Applied: {run.get_status_display()}')
-            if run.status == RunStatusChoices.PLANNED and run.error:
+            if run.error:
                 self.logger.warning(run.error)
         elif action == 'rollback':
             count = rollback.rollback(run, user)

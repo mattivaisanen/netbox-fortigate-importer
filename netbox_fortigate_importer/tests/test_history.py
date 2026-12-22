@@ -78,7 +78,7 @@ class HistoryTest(ImportTestCase):
 
         page = self.client.get(binding.device.get_absolute_url())
         self.assertContains(page, 'Imported as')
-        self.assertContains(page, 'Owned fields')
+        self.assertContains(page, 'Managed fields')
         self.assertNotContains(page, 'Managed by FortiGate', msg_prefix='one panel on the device')
 
         data = data_of(HQ)
@@ -101,7 +101,7 @@ class SameFileTest(ImportTestCase):
         headers = {'HTTP_X_REQUESTED_WITH': 'fetch', 'HTTP_ACCEPT': 'application/json'}
         self.client.post(url, {'file': SimpleUploadedFile('a.conf', read(BRANCH))}, **headers)
         first = ImportRun.objects.get()
-        self.assertNotContains(self.client.get(first.get_absolute_url()), 'Same configuration as import')
+        self.assertNotContains(self.client.get(first.get_absolute_url()), 'This is the same configuration as import')
         # The same configuration as an encrypted backup: another file, same configuration.
         encrypted = encrypt_backup(BRANCH.read_text(), 'pw')
         response = self.client.post(url, {'file': SimpleUploadedFile('b.conf', encrypted), 'password': 'pw'},
@@ -110,4 +110,5 @@ class SameFileTest(ImportTestCase):
         self.assertNotEqual(second.file_sha256, first.file_sha256)
         page = self.client.get(response.json()['redirect'], follow=True)
         self.assertContains(page, f'same configuration as import #{first.pk}')
-        self.assertContains(self.client.get(second.get_absolute_url()), f'Same configuration as import #{first.pk}')
+        self.assertContains(self.client.get(second.get_absolute_url()), 'This is the same configuration as '
+                                                                        f'import #{first.pk}')

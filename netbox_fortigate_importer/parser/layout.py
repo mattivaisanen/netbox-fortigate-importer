@@ -138,9 +138,9 @@ def layout(result: ParseResult):
         # scope). Without the global part (interfaces, HA, hostname) every
         # firewall-wide object would look deleted.
         raise ParseError(
-            'This backup has only VDOM settings ({}), not the global part with the interfaces and '
-            'hostname. Back up the full configuration (as a global administrator) and upload that '
-            'instead.'.format(', '.join(vdom_table.entries)))
+            'This backup contains only VDOM settings ({}). The global settings with the interfaces and '
+            'hostname are missing. Back up the full configuration as a global administrator and upload that '
+            'file.'.format(', '.join(vdom_table.entries)))
     if vdom_table is not None and global_table is not None:
         info.multi_vdom = True
         global_section = global_table

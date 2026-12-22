@@ -34,7 +34,7 @@ def _counts(run, outcome):
     merged = {}
     for action, n in found.items():
         merged[labels.get(action, action)] = merged.get(labels.get(action, action), 0) + n
-    return ', '.join(f'{n} {label}' for label, n in merged.items()) or 'nothing changed'
+    return ', '.join(f'{n} {label}' for label, n in merged.items()) or 'no changes'
 
 
 def _write(run, user, kind, text):
@@ -91,11 +91,11 @@ def applied(run, user):
     submitted = run.changes.filter(outcome=OutcomeChoices.SUBMITTED).count()
     kind = 'success'
     if submitted:
-        text += f' {submitted} changes wait for approval.'
+        text += f' Changes waiting for approval: {submitted}.'
         kind = 'info'
     failed = run.changes.filter(outcome=OutcomeChoices.FAILED).count()
     if failed:
-        text += f' {failed} changes failed.'
+        text += f' Failed changes: {failed}.'
         kind = 'warning'
     return _write(run, user, kind, text)
 
@@ -103,5 +103,5 @@ def applied(run, user):
 def rolled_back(run, user):
     """After a rollback committed."""
     undone = run.changes.filter(outcome=OutcomeChoices.ROLLED_BACK).count()
-    text = f'FortiGate import rolled back ({_link(run)}): {undone} changes undone.'
+    text = f'FortiGate import rolled back ({_link(run)}). Changes undone: {undone}.'
     return _write(run, user, 'warning', text)

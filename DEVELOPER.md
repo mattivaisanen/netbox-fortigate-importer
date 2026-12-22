@@ -64,7 +64,7 @@ oldest NetBox with none.
    from the configuration become delete / deprecate / unmanage. The result
    is `PlannedChange` rows; nothing is written to NetBox.
 8. **Review**: creates start approved (setting), everything else waits.
-   "Keep NetBox" on a conflict writes the firewall's other fields but keeps
+   "Keep NetBox values" on a conflict writes the firewall's other fields but keeps
    NetBox's value; the baseline still moves to the firewall's value so the
    next import of the same file doesn't ask again.
 9. **Apply** (`applier.py`): one NetBox request ID, run as the user who
@@ -112,7 +112,7 @@ oldest NetBox with none.
 
 ## Ownership rules
 
-- **Owned fields** are the only ones compared and written. Everything else
+- **Managed fields** are the only ones compared and written. Everything else
   on an object (tenant, comments, custom fields, cables...) is the user's.
 - **Physical interface type** is set on create only, so a user can pick
   the exact optic type.

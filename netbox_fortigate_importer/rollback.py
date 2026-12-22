@@ -139,13 +139,13 @@ def _undo(change, user, created=frozenset()):
             victims = cascade_victims(current, created)
             if victims:
                 raise RollbackError(
-                    f'{change.object_repr}: deleting it would also delete newer work: {", ".join(victims)}. '
-                    'Remove or move those first.')
+                    f"{change.object_repr}: deleting it would also delete newer objects: "
+                    f"{', '.join(victims)}. Delete or move those objects first.")
             current.snapshot()
             current.delete()
         return
     if not change.prechange_data:
-        raise RollbackError(f'{change.object_repr}: the change log has no earlier data to restore')
+        raise RollbackError(f'{change.object_repr}: the change log has no previous values to restore')
     restored = deserialize_object(model, change.prechange_data, pk=change.changed_object_id)
     if current is None:
         action = 'add'
@@ -180,7 +180,7 @@ def rollback(run, user):
     from utilities.request import apply_request_processors
 
     if not run.can_rollback:
-        raise RollbackError(f'A run that is "{run.get_status_display()}" cannot be rolled back.')
+        raise RollbackError(f'An import with the status "{run.get_status_display()}" cannot be rolled back.')
     request_id = uuid.uuid4()
     request = fake_request(user, request_id)
     with apply_request_processors(request):
@@ -190,27 +190,30 @@ def rollback(run, user):
                 list(FortiGateBinding.objects.select_for_update().filter(pk=run.binding_id).values_list('pk'))
             locked = type(run).objects.select_for_update().get(pk=run.pk)
             if not locked.can_rollback:
-                raise RollbackError(f'A run that is "{locked.get_status_display()}" cannot be rolled back.')
+                raise RollbackError(f'An import with the status "{locked.get_status_display()}" cannot be '
+                                    'rolled back.')
             # Checked under the lock, so nothing changes between check and undo.
             changes = _changes(run)
             missing = missing_entries(run, changes)
             if missing:
                 raise RollbackError(
-                    f'NetBox\'s change log no longer has what this import wrote ({missing} objects missing; '
-                    'change log retention may have removed it). Rolling back would only forget the objects.')
+                    'The NetBox change log no longer contains the changes of this import. Missing objects: '
+                    f'{missing}. They may have been deleted by the change log retention setting. A rollback '
+                    'would not restore any values.')
             edits = later_edits(run, changes)
             if edits:
                 names = ', '.join(sorted({repr_ for repr_, _, _ in edits})[:10])
-                raise RollbackError('Changed in NetBox after this import, so rollback would overwrite newer '
-                                    f'work: {names}')
+                raise RollbackError('These objects were changed in NetBox after this import, so a rollback '
+                                    f'would overwrite newer changes: {names}')
             silent = silent_edits(run)
             if silent:
                 names = ', '.join(sorted(set(silent))[:10])
-                raise RollbackError('Changed in NetBox after this import without a change log entry (a bulk '
-                                    f'update by a script or plugin), so rollback would overwrite it: {names}')
+                raise RollbackError('These objects were changed in NetBox after this import without a change '
+                                    'log entry, for example by a script or a plugin. A rollback would '
+                                    f'overwrite these changes: {names}')
             newer = run.binding.runs.filter(applied__gt=run.applied).exclude(pk=run.pk) if run.binding_id else None
             if newer is not None and newer.exclude(status=RunStatusChoices.ROLLED_BACK).exists():
-                raise RollbackError('A later import of this FortiGate was applied. Roll that one back first.')
+                raise RollbackError('A later import of this FortiGate was applied. Roll back that import first.')
             withdraw_requests(run, user)
             detach_device(run, changes)
             created = created_objects(changes)
@@ -223,8 +226,8 @@ def rollback(run, user):
                 except Exception as exc:  # noqa: BLE001
                     raise RollbackError(f'{change.object_repr}: {error_text(exc)}') from exc
             kept = restore_records(run)
-            run.error = (f'{kept} changes were approved and applied by their approver later; they are not '
-                         'rolled back. Undo them in NetBox if needed.') if kept else ''
+            run.error = (f'Changes that an approver approved and applied later are not rolled back: {kept}. '
+                         'If necessary, undo them in NetBox.') if kept else ''
             run.status = RunStatusChoices.ROLLED_BACK
             run.rolled_back = timezone.now()
             run.rollback_request_id = request_id

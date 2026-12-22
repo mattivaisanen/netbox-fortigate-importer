@@ -24,7 +24,7 @@ class FortiGateBindingTable(NetBoxTable):
 
 
 class ImportRunTable(NetBoxTable):
-    id = tables.Column(linkify=True, verbose_name=_('Run'))
+    id = tables.Column(linkify=True, verbose_name=_('Import'))
     binding = tables.Column(linkify=True)
     status = columns.ChoiceFieldColumn()
     filename = tables.Column(linkify=True)

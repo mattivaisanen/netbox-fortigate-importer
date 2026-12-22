@@ -55,7 +55,7 @@ class RoutingImportTest(ImportTestCase):
         self.assertEqual((isp.name, isp.scope.vrf.name), ('ISP A', 'HQ-FW01 root'))
         # AS 64500 is public and this FortiGate has no RIR for new ASNs: left out, with a note.
         self.assertIsNone(isp.remote_as)
-        self.assertIn('AS 64500: set "RIR for new ASNs" on the FortiGate to import it', run.summary['notes'])
+        self.assertIn('AS 64500: to import it, set "RIR for new ASNs" on the FortiGate', run.summary['notes'])
         af = m.BGPPeerAddressFamily.objects.get(peer=isp)
         self.assertEqual((af.routemap_in.name, af.routemap_out.name),
                          ('HQ-FW01 root RM-ISP-IN', 'HQ-FW01 root RM-ISP-OUT'))
@@ -120,4 +120,4 @@ class RoutingImportTest(ImportTestCase):
         deny = run.changes.get(key=next(e for e in entries if e.endswith('/3')))
         self.assertIsNone(deny.proposed['fields']['assigned_prefix_id'])
         self.assertEqual(deny.proposed['fields']['action'], 'deny')
-        self.assertTrue(any('cannot be read' in n for n in run.summary['notes']))
+        self.assertTrue(any('could not be read' in n for n in run.summary['notes']))

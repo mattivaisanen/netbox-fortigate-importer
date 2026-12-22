@@ -216,7 +216,7 @@ def parse(text):
     the text has no FortiOS commands at all (not a FortiGate config).
     """
     if not isinstance(text, str):
-        raise TypeError('parse() takes text; decode the file first')
+        raise TypeError('parse() requires text. Decode the file first')
     text = _clean(text)
     root = Section(name='')
     header = {}
@@ -252,7 +252,8 @@ def parse(text):
         tokens, pos, repaired = tokenize_line(text, pos)
         next_line += text.count('\n', start, pos)
         if repaired:
-            warnings.append(f'line {line_no}: unbalanced quote, closed at the end of the line')
+            warnings.append(f'line {line_no}: a quotation mark is missing. The text was closed at the end of '
+                            'the line')
         if not tokens:
             continue
         raw_line = text[start:pos].strip()
@@ -266,7 +267,7 @@ def parse(text):
 
         if command == 'config':
             if not args:
-                warnings.append(f'line {line_no}: "config" without a name')
+                warnings.append(f'line {line_no}: "config" has no name')
                 continue
             name = ' '.join(args)
             table = current.tables.get(name)
@@ -279,7 +280,7 @@ def parse(text):
                 warnings.append(f'line {line_no}: "edit" outside a table')
                 continue
             if not args:
-                warnings.append(f'line {line_no}: "edit" without a name')
+                warnings.append(f'line {line_no}: "edit" has no name')
                 continue
             name = args[0]
             entry = current.entries.get(name)
@@ -301,10 +302,10 @@ def parse(text):
             if kind == 'table':
                 stack.pop()
             else:
-                warnings.append(f'line {line_no}: "end" without a matching "config"')
+                warnings.append(f'line {line_no}: "end" has no matching "config"')
         elif command in ('set', 'append', 'unset', 'select', 'unselect'):
             if not args:
-                warnings.append(f'line {line_no}: "{command}" without a key')
+                warnings.append(f'line {line_no}: "{command}" has no key')
                 continue
             key = args[0]
             values = args[1:]
@@ -333,14 +334,14 @@ def parse(text):
 
     if len(stack) > 1:
         open_path = ' > '.join(p for _, k, p in stack[1:])
-        warnings.append(f'file ends inside "{open_path}": it may be truncated')
+        warnings.append(f'the file ends inside "{open_path}" and may be incomplete')
 
     if commands == 0 or (not root.tables and not header):
-        raise ParseError('This does not look like a FortiGate configuration (no "config" blocks found).')
+        raise ParseError('This is not a FortiGate configuration. No "config" blocks were found.')
 
     if len(warnings) > MAX_WARNINGS:
         extra = len(warnings) - MAX_WARNINGS
-        warnings = warnings[:MAX_WARNINGS] + [f'... and {extra} more warnings']
+        warnings = warnings[:MAX_WARNINGS] + [f'and {extra} more warnings']
 
     return ParseResult(
         root=root, header=header, warnings=warnings,

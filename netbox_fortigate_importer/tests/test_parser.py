@@ -43,7 +43,7 @@ class TokenizerTests(SimpleTestCase):
         result = parse('config firewall policy\nedit 1\nset service ""HTTPS" "HTTP"\nset action accept\nnext\nend\n')
         policy = result.root.tables['firewall policy'].entries['1']
         self.assertEqual(policy.values['action'], ['accept'])
-        self.assertIn('unbalanced quote', result.warnings[0])
+        self.assertIn('a quotation mark is missing', result.warnings[0])
 
     def test_scripts_stay_text(self):
         # Multi-line scripts look like CLI commands; they must not be run
@@ -104,7 +104,8 @@ class ParserTests(SimpleTestCase):
 
     def test_all_full_configs_parse_cleanly(self):
         # The fortios-xutils sample has one typo (`set service ""HTTPS" "HTTP"`).
-        expected = {XUTILS_MULTI_VDOM.name: ['line 3884: unbalanced quote, closed at the end of the line']}
+        expected = {XUTILS_MULTI_VDOM.name: ['line 3884: a quotation mark is missing. The text was closed at '
+                                             'the end of the line']}
         for path in ALL_FULL_CONFIGS:
             with self.subTest(path=path.name):
                 result = parse(read_config_bytes(read(path)))
@@ -133,7 +134,7 @@ class ParserTests(SimpleTestCase):
 
     def test_truncated_file_warns(self):
         result = parse('config system interface\n    edit "port1"\n        set ip 10.0.0.1 255.0.0.0\n')
-        self.assertTrue(any('truncated' in w for w in result.warnings))
+        self.assertTrue(any('incomplete' in w for w in result.warnings))
 
     def test_not_a_config(self):
         with self.assertRaises(ParseError):

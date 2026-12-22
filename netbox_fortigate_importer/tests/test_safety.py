@@ -39,13 +39,13 @@ class PermissionTest(ImportTestCase):
         from extras.models import Tag
 
         run = self.plan(self.make_binding(), data_of(HQ))
-        with self.assertRaisesMessage(applier.ApplyError, 'may not add tag'):
+        with self.assertRaisesMessage(applier.ApplyError, 'does not have permission to add tag'):
             applier.apply(run, self.user_with((['view'], None, None)))
         applier.apply(run, self.user_with((['view'], None, None), (['add'], [Tag], None)))
         run.refresh_from_db()
         self.assertEqual(run.status, RunStatusChoices.PLANNED)
         errors = ' '.join(run.changes.filter(outcome=OutcomeChoices.FAILED).values_list('error', flat=True))
-        self.assertIn('may not add VRF', errors)
+        self.assertIn('does not have permission to add VRF', errors)
         self.assertFalse(Interface.objects.exists())
 
     def test_delete_needs_delete_permission(self):
@@ -64,7 +64,7 @@ class PermissionTest(ImportTestCase):
         applier.apply(run, user)
         run.refresh_from_db()
         self.assertEqual(run.status, RunStatusChoices.PLANNED)
-        self.assertIn('may not delete', run.changes.get(key='interface/port15').error)
+        self.assertIn('does not have permission to delete', run.changes.get(key='interface/port15').error)
         self.assertTrue(Interface.objects.filter(device=binding.device, name='port15').exists())
 
     def test_constraints_apply(self):
@@ -82,12 +82,12 @@ class PermissionTest(ImportTestCase):
         run = self.plan(binding, data)
         self.approve_all(run)
         applier.apply(run, user)
-        self.assertIn('may not change', run.changes.get(key='interface/wan1').error)
+        self.assertIn('does not have permission to change', run.changes.get(key='interface/wan1').error)
         self.assertNotEqual(Interface.objects.get(device=binding.device, name='wan1').description, 'New circuit')
 
     def test_rollback_needs_permissions(self):
         _, run = self.first_import()
-        with self.assertRaisesMessage(rollback.RollbackError, 'may not'):
+        with self.assertRaisesMessage(rollback.RollbackError, 'does not have permission'):
             rollback.rollback(run, self.user_with((['view'], None, None)))
         self.assertTrue(Interface.objects.exists())
 
@@ -163,7 +163,7 @@ class ConcurrencyTest(ImportTestCase):
         run = self.plan(self.make_binding(), data_of(HQ))
         job = enqueue(run, self.user, 'apply')
         try:
-            with self.assertRaisesMessage(planner.PlanError, 'job queued or running'):
+            with self.assertRaisesMessage(planner.PlanError, 'is waiting or running'):
                 planner.plan(run)
         finally:
             job.delete()
@@ -173,7 +173,7 @@ class ConcurrencyTest(ImportTestCase):
         run = self.plan(self.make_binding(), data_of(HQ))
         seen = run.planned.isoformat()
         planner.plan(run)
-        with self.assertRaisesMessage(applier.ApplyError, 'made again'):
+        with self.assertRaisesMessage(applier.ApplyError, 'The plan was updated'):
             applier.apply(run, self.user, expected_plan=seen)
         applier.apply(run, self.user, expected_plan=run.planned.isoformat())
         run.refresh_from_db()
@@ -244,7 +244,7 @@ class IncompleteConfigTest(ImportTestCase):
         data['warnings'].append('file ends inside "system interface": it may be truncated')
         run = self.plan(binding, data)
         self.assertFalse(run.changes.filter(action__in=('delete', 'deprecate', 'unmanage')).exists())
-        self.assertTrue(any('truncated' in note for note in run.summary['notes']))
+        self.assertTrue(any('incomplete' in note for note in run.summary['notes']))
 
     def test_missing_vdom_is_left_alone(self):
         binding, _ = self.first_import()
@@ -349,7 +349,7 @@ class RecordTest(ImportTestCase):
         # Written, so "applied", with what was not written.
         device = run.changes.get(key='device')
         self.assertEqual(device.outcome, OutcomeChoices.APPLIED)
-        self.assertEqual(device.error, 'written without primary_ip4: no primary IP today')
+        self.assertEqual(device.error, 'saved without primary_ip4: no primary IP today')
         managed = binding.managed_objects.get(key='device')
         self.assertNotIn('primary_ip4', managed.fields)
         # The next plan offers the primary IP again.
@@ -364,14 +364,14 @@ class RecordTest(ImportTestCase):
         self.assertEqual(run.status, RunStatusChoices.APPLIED, run.error)
         device = run.changes.get(key='device')
         self.assertEqual(device.outcome, OutcomeChoices.APPLIED)
-        self.assertIn('written without primary_ip4: needs', device.error)
+        self.assertIn('saved without primary_ip4: requires', device.error)
 
     def test_rollback_refuses_without_change_log(self):
         from core.models import ObjectChange
 
         _, run = self.first_import()
         ObjectChange.objects.filter(request_id=run.apply_request_id).delete()
-        with self.assertRaisesMessage(rollback.RollbackError, 'change log no longer has'):
+        with self.assertRaisesMessage(rollback.RollbackError, 'change log no longer contains'):
             rollback.rollback(run, self.user)
 
 
@@ -395,7 +395,7 @@ class TruncationFlagTest(ImportTestCase):
         text = 'config system global\nset hostname X\nend\n' + 'bogus\n' * 300 + 'config firewall address\nedit a\n'
         data = load_bytes(text.encode())
         self.assertTrue(data['truncated'])
-        self.assertFalse(any('may be truncated' in w for w in data['warnings']))
+        self.assertFalse(any('may be incomplete' in w for w in data['warnings']))
 
 
 class MovedObjectTest(ImportTestCase):
@@ -406,7 +406,8 @@ class MovedObjectTest(ImportTestCase):
         interface(data, 'port15')['ip'], interface(data, 'dmz')['ip'] = interface(data, 'dmz')['ip'], None
         run = self.plan(binding, data)
         old = run.changes.get(key='ip/dmz/172.16.50.1')
-        self.assertEqual((old.action, old.note), ('unmanage', 'kept: now imported as ip/port15/172.16.50.1'))
+        self.assertEqual((old.action, old.note), ('unmanage', 'kept, because it is now imported as '
+                                                              'ip/port15/172.16.50.1'))
         new = run.changes.get(key='ip/port15/172.16.50.1')
         self.assertEqual((new.action, new.object_id), ('update', ip.pk))
         self.approve_all(run)

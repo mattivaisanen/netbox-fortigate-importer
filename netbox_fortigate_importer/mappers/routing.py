@@ -80,7 +80,7 @@ def prefix_entry_bounds(prefix, ge, le):
     if ge is not None and length is not None and ge <= length:
         ge = None
     if ge is not None and le is not None:
-        note = f'le {le} left out (netbox-routing takes ge or le, not both)'
+        note = f'le {le} was not imported, because netbox-routing supports either ge or le, not both'
         le = None
     return ge, le, note
 
@@ -143,7 +143,7 @@ class RoutingMapper:
                 self.keys.add('rir/private')
             rir = Ref('rir/private')
         if rir is None:
-            ctx.note(f'AS {number}: set "RIR for new ASNs" on the FortiGate to import it')
+            ctx.note(f'AS {number}: to import it, set "RIR for new ASNs" on the FortiGate')
             return None
         self.out.append(Desired(key=key, model=self.m['asn'], section='routing', label=f'AS {number}',
                                 lookup={'asn': number}, create_defaults={'rir': rir},
@@ -203,8 +203,8 @@ class VdomRouting:
         for item in self.data.get('prefix_lists', []) + self.data.get('access_lists', []):
             source = 'access list' if 'exact_match' in (item['rules'][0] if item['rules'] else {}) else 'prefix list'
             if item['name'] in self.lists['prefix']:
-                self.ctx.note(f'{source.capitalize()} {item["name"]} ({self.vdom}): a prefix list has the same '
-                              'name, skipped')
+                self.ctx.note(f"{source.capitalize()} {item['name']} ({self.vdom}): skipped because a prefix "
+                              "list has the same name")
                 continue
             key = f'{self.base}/prefix-list/{item["name"]}'
             name = self.name(item['name'])
@@ -219,9 +219,9 @@ class VdomRouting:
                 if rule['prefix'] is None:
                     # Never match more than the firewall does: a permit is left
                     # out, a deny denies everything from here on.
-                    what = 'left out' if rule['action'] == 'permit' else 'imported as "deny any"'
-                    self.ctx.note(f'{source.capitalize()} {item["name"]} rule {rule["id"]} ({self.vdom}): '
-                                  f'its prefix cannot be read; {what}. Check it in NetBox.')
+                    what = 'not imported' if rule['action'] == 'permit' else 'imported as "deny any"'
+                    self.ctx.note(f"{source.capitalize()} {item['name']} rule {rule['id']} ({self.vdom}): the "
+                                  f"prefix could not be read, so the rule was {what}. Check it in NetBox.")
                     if rule['action'] == 'permit':
                         continue
                     rule = {**rule, 'prefix': 'any', 'ge': None, 'le': None, 'exact_match': False}
@@ -264,8 +264,8 @@ class VdomRouting:
             for rule in item['rules']:
                 values = [community_value(v) for v in (rule.get('match') or '').split()]
                 if rule.get('regexp') or not values or None in values:
-                    self.ctx.note(f'Community list {item["name"]} rule {rule["id"]} ({self.vdom}): '
-                                  'only plain community values can be imported, skipped')
+                    self.ctx.note(f"Community list {item['name']} rule {rule['id']} ({self.vdom}): skipped "
+                                  "because only plain community values can be imported")
                     continue
                 for value in values:
                     community = self.p.community(value)
@@ -305,8 +305,8 @@ class VdomRouting:
         device = self.ctx.device
         for route in self.data.get('static_routes', []):
             if route.get('dst_address'):
-                self.ctx.note(f'Static route {route["seq"]} ({self.vdom}): destination is the address object '
-                              f'"{route["dst_address"]}", skipped')
+                self.ctx.note(f'Static route {route['seq']} ({self.vdom}): skipped because its destination is '
+                              f'the address object "{route['dst_address']}"')
                 continue
             vrf = self.ctx.vrf_ref(self.vdom, route.get('vrf'))
             if route['blackhole']:
@@ -316,7 +316,8 @@ class VdomRouting:
             else:
                 hop = route['device']
             if not route['gateway'] and not hop:
-                self.ctx.note(f'Static route {route["seq"]} ({self.vdom}): no gateway or interface, skipped')
+                self.ctx.note(f"Static route {route['seq']} ({self.vdom}): skipped because it has no gateway "
+                              "or interface")
                 continue
             description = '; '.join(x for x in [None if route['enabled'] else 'disabled', route['comment']] if x)
             prefix = str(ipaddress.ip_network(route['dst'], strict=False))
@@ -371,7 +372,7 @@ class VdomRouting:
         if not bgp:
             return
         if not str(bgp['as']).isdigit():
-            self.ctx.note(f'BGP ({self.vdom}): AS "{bgp["as"]}" is not a number, skipped')
+            self.ctx.note(f'BGP ({self.vdom}): skipped because AS "{bgp['as']}" is not a number')
             return
         local_as = self.p.asn(int(bgp['as']))
         if not local_as:
@@ -387,7 +388,8 @@ class VdomRouting:
                      lookup={'asn': local_as, 'assigned_object_type': device_type, 'assigned_object_id': device})
         scope = f'{router}/scope/{self.ctx.vrf_key(self.vdom) or "global"}'
         if self.p.known(scope):
-            self.ctx.note(f'BGP ({self.vdom}): shares its BGP scope with another VDOM (no VRF per VDOM)')
+            self.ctx.note(f'BGP ({self.vdom}): uses the same BGP scope as another VDOM, because the VDOMs do '
+                          'not have separate VRFs')
         else:
             self.new('bgpscope', scope, label=f'BGP scope {self.scope}',
                      fields={'router': Ref(router), 'vrf': self.vrf,
@@ -448,8 +450,8 @@ class VdomRouting:
                      lookup={'assigned_object_type': peer_type, 'assigned_object_id': Ref(key),
                              'address_family': families[version]})
         if bgp.get('networks'):
-            self.ctx.note(f'BGP ({self.vdom}): network statements are not imported (netbox-routing has no '
-                          'place for them)')
+            self.ctx.note(f'BGP ({self.vdom}): network statements are not imported, because netbox-routing '
+                          'does not support them')
 
     @staticmethod
     def _is_ip(value):
@@ -464,7 +466,7 @@ class VdomRouting:
             return None
         key = self.lists[kind].get(name)
         if not key:
-            self.ctx.note(f'{name} ({self.vdom}): referenced by BGP but not in the configuration')
+            self.ctx.note(f'{name} ({self.vdom}): used by BGP, but not in the configuration')
             return None
         return Ref(key)
 
@@ -475,7 +477,7 @@ class VdomRouting:
         if not ospf:
             return
         if not ospf.get('router_id'):
-            self.ctx.note(f'OSPF ({self.vdom}): no router ID, skipped')
+            self.ctx.note(f'OSPF ({self.vdom}): skipped because it has no router ID')
             return
         key = f'{self.base}/ospf'
         name = self.name('OSPF')
@@ -523,4 +525,5 @@ class VdomRouting:
                              'bfd': options.get('bfd') or None, 'authentication': OSPF_AUTH.get(auth)},
                      lookup={'interface': ref})
         for name_ in sorted(set(settings) - covered):
-            self.ctx.note(f'OSPF interface {name_} ({self.vdom}): no network statement covers it, skipped')
+            self.ctx.note(f'OSPF interface {name_} ({self.vdom}): skipped because no network statement '
+                          'includes it')

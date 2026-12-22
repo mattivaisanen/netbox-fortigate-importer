@@ -5,7 +5,7 @@
 {% block title %}{{ object.get_action_display }}: {{ object.label|default:object.key }}{% endblock %}
 
 {% block breadcrumbs %}
-  <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_fortigate_importer:importrun_list' %}">{% trans "Import Runs" %}</a></li>
+  <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_fortigate_importer:importrun_list' %}">{% trans "Imports" %}</a></li>
   <li class="breadcrumb-item"><a href="{{ object.run.get_absolute_url }}">{{ object.run }}</a></li>
 {% endblock %}
 
@@ -51,7 +51,7 @@
         <thead>
           <tr>
             <th>{% trans "Field" %}</th>
-            {% if object.action != 'create' %}<th>{% trans "NetBox now" %}</th>{% endif %}
+            {% if object.action != 'create' %}<th>{% trans "NetBox value" %}</th>{% endif %}
             <th>{% trans "FortiGate" %}</th>
             {% if object.last_applied %}<th>{% trans "Last import" %}</th>{% endif %}
           </tr>
@@ -60,7 +60,7 @@
         <tr class="{% if row.conflict %}table-purple{% elif row.netbox_edited %}table-info{% endif %}">
           <th scope="row">{{ row.field }}
             {% if row.conflict %}<span class="badge text-bg-purple" title="{% trans 'Changed in NetBox and on the firewall' %}">{% trans "conflict" %}</span>{% endif %}
-            {% if row.netbox_edited %}<span class="badge text-bg-cyan" title="{% trans 'Edited in NetBox; the firewall did not change, so NetBox is kept' %}">{% trans "kept" %}</span>{% endif %}
+            {% if row.netbox_edited %}<span class="badge text-bg-cyan" title="{% trans 'Edited in NetBox. The firewall has not changed, so the NetBox value is kept' %}">{% trans "kept" %}</span>{% endif %}
           </th>
           {% if object.action != 'create' %}<td class="text-break">{{ row.current|placeholder }}</td>{% endif %}
           <td class="text-break{% if not row.netbox_edited %} text-success{% endif %}">{{ row.proposed|placeholder }}</td>
@@ -68,14 +68,14 @@
         </tr>
         {% endfor %}
       </table>
-      <div class="card-footer text-muted small">{% trans "Values like $ref:interface/port1 point at another object of this import." %}</div>
+      <div class="card-footer text-muted small">{% trans "Values such as $ref:interface/port1 refer to another object in this import." %}</div>
       {% elif object.action == 'delete' or object.action == 'deprecate' or object.action == 'unmanage' %}
       <div class="card-body">
-        {% if object.object %}{{ object.object|linkify }}{% else %}<span class="text-muted">{% trans "Already gone from NetBox." %}</span>{% endif %}
+        {% if object.object %}{{ object.object|linkify }}{% else %}<span class="text-muted">{% trans "The object was already deleted from NetBox." %}</span>{% endif %}
         <div class="text-muted small mt-2">
-          {% if object.action == 'delete' %}{% trans "Deleted from NetBox when approved." %}
-          {% elif object.action == 'deprecate' %}{% trans "Status set to deprecated when approved." %}
-          {% else %}{% trans "Kept in NetBox; the importer stops managing it." %}{% endif %}
+          {% if object.action == 'delete' %}{% trans "If approved, the object is deleted from NetBox." %}
+          {% elif object.action == 'deprecate' %}{% trans "If approved, the status is changed to deprecated." %}
+          {% else %}{% trans "The object is kept in NetBox, but the importer no longer manages it." %}{% endif %}
         </div>
       </div>
       {% else %}
@@ -99,7 +99,7 @@
     </div>
     {% if needs %}
     <div class="card">
-      <h2 class="card-header">{% trans "Needs" %}</h2>
+      <h2 class="card-header">{% trans "Requires" %}</h2>
       <ul class="list-group list-group-flush small">
         {% for key, row in needs %}
           <li class="list-group-item">

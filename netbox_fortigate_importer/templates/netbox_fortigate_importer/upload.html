@@ -1,7 +1,7 @@
 {% extends 'generic/_base.html' %}
 {% load i18n %}
 
-{% block title %}{% trans "Import a FortiGate configuration" %}{% endblock %}
+{% block title %}{% trans "Import FortiGate Configuration" %}{% endblock %}
 
 {% block content %}
 <div class="row">
@@ -13,9 +13,9 @@
                class="d-flex flex-column align-items-center justify-content-center text-center border border-2 rounded p-5 mb-3"
                style="border-style: dashed !important; cursor: pointer; min-height: 14rem;">
           <i class="mdi mdi-file-upload-outline display-4 text-muted"></i>
-          <span class="fs-4" id="fgi-drop-label">{% trans "Drop a configuration file here, or click to choose one" %}</span>
+          <span class="fs-4" id="fgi-drop-label">{% trans "Drag a configuration file here, or click to select one" %}</span>
           <span class="text-muted small mt-2">
-            {% blocktrans with mb=max_upload_mb %}Plain text, gzip or encrypted backups (.conf), up to {{ mb }} MB.{% endblocktrans %}
+            {% blocktrans with mb=max_upload_mb %}Plain text, gzip or encrypted backup (.conf), up to {{ mb }} MB.{% endblocktrans %}
           </span>
           <input type="file" name="file" id="id_file" class="d-none">
         </label>
@@ -38,15 +38,15 @@
   </div>
   <div class="col col-12 col-lg-4">
     <div class="card">
-      <h2 class="card-header">{% trans "What Happens" %}</h2>
+      <h2 class="card-header">{% trans "How the Import Works" %}</h2>
       <div class="card-body small">
         <ol class="ps-3 mb-2">
-          <li>{% trans "The file is read in memory, secrets are removed and only the data the importer needs is kept. The file itself is never saved." %}</li>
-          <li>{% trans "The firewall is matched to its NetBox device by serial number or hostname, or you choose it." %}</li>
-          <li>{% trans "You review the plan: what would be created, changed or removed in NetBox." %}</li>
-          <li>{% trans "Dry run to check it, then apply. Every apply can be rolled back." %}</li>
+          <li>{% trans "NetBox reads the file, removes passwords and keys, and keeps only the data that the importer needs. The file itself is never saved." %}</li>
+          <li>{% trans "NetBox finds the device by its serial number or hostname. If no device matches, you select one." %}</li>
+          <li>{% trans "You review the plan, which shows what will be created, changed or removed in NetBox." %}</li>
+          <li>{% trans "You can test the import with a dry run, and then apply it. You can roll back each import after you apply it." %}</li>
         </ol>
-        <span class="text-muted">{% trans "Get a configuration from the FortiGate under System → Configuration → Backup, or with 'show full-configuration'." %}</span>
+        <span class="text-muted">{% trans "To get a configuration, open System → Configuration → Backup on the FortiGate, or use the command 'show full-configuration'." %}</span>
       </div>
     </div>
   </div>

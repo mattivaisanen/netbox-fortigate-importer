@@ -61,7 +61,7 @@ class ConfigFileError(ValueError):
 class PasswordRequired(ConfigFileError):
     def __init__(self, header=None):
         self.header = header or {}
-        super().__init__('This configuration file is encrypted. Enter the password it was saved with.')
+        super().__init__('This configuration file is encrypted. Enter the password that was used to save it.')
 
 
 class DecryptionError(ConfigFileError):
@@ -152,11 +152,11 @@ def decrypt_backup(data, password, max_size=MAX_TEXT_BYTES):
         from cryptography.exceptions import InvalidTag
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     except ImportError as exc:  # pragma: no cover - NetBox ships cryptography
-        raise UnsupportedFormat('Decrypting needs the "cryptography" Python package.') from exc
+        raise UnsupportedFormat('Encrypted files require the Python package "cryptography".') from exc
 
     end = data.find(b'\n')
     if end == -1:
-        raise UnsupportedFormat('The encrypted file has no header line.')
+        raise UnsupportedFormat('The encrypted file does not have a header line.')
     body = data[end + 1:]
 
     header = encrypted_header(data)
@@ -177,15 +177,14 @@ def decrypt_backup(data, password, max_size=MAX_TEXT_BYTES):
         return _maybe_decompress(plain, max_size)
 
     if not tried:
-        raise UnsupportedFormat('The encrypted file is too short; it may be truncated.')
+        raise UnsupportedFormat('The encrypted file is too short and may be incomplete.')
     if fmt is not None and fmt > NEWEST_KNOWN_FORMAT:
         raise UnsupportedEncryption(
-            f'This backup is in a newer encrypted format (version {fmt}) than the importer knows, '
-            f'saved by {_version_label(header)}. If the password is right, back up the configuration '
-            'again without a password and upload that file; the importer drops passwords and keys '
-            'from it.'
+            f'This backup has a newer encrypted format (version {fmt}) that the importer does not support. It '
+            f'was saved by {_version_label(header)}. If the password is correct, back up the configuration '
+            'again without a password and upload that file. The importer removes passwords and keys from it.'
         )
-    raise DecryptionError('Wrong password, or the file is damaged.')
+    raise DecryptionError('The password is wrong, or the file is damaged.')
 
 
 def _maybe_decompress(data, max_size=MAX_TEXT_BYTES):
@@ -200,13 +199,13 @@ def _maybe_decompress(data, max_size=MAX_TEXT_BYTES):
                 out += inflater.decompress(data, max_size + 1 - len(out))
                 if len(out) > max_size:
                     raise UnsupportedFormat(
-                        f'The configuration is larger than {max_size // (1024 * 1024)} MB once '
-                        'uncompressed; it is not read.')
+                        f'The configuration is larger than {max_size // (1024 * 1024)} MB after it is '
+                        'uncompressed, so it cannot be read.')
                 data = inflater.unconsumed_tail
                 if inflater.eof:
                     break
             if not inflater.eof:
-                raise EOFError('the compressed data ends early')
+                raise EOFError('the compressed data is incomplete')
             data = inflater.unused_data
             if data and not data.startswith(GZIP_MAGIC):
                 break  # trailing padding after the last member
@@ -221,7 +220,7 @@ def _decode(data):
             return data.decode(encoding)
         except UnicodeDecodeError:
             continue
-    raise UnsupportedFormat('The file is not text.')  # pragma: no cover - latin-1 never fails
+    raise UnsupportedFormat('The file is not a text file.')  # pragma: no cover - latin-1 never fails
 
 
 def read_config_bytes(data, password=None, max_size=MAX_TEXT_BYTES):
@@ -242,5 +241,5 @@ def read_config_bytes(data, password=None, max_size=MAX_TEXT_BYTES):
         data = _maybe_decompress(data, max_size)
     sample = data[:4096]
     if b'\x00' in sample:
-        raise UnsupportedFormat('The file is binary, not a FortiGate configuration.')
+        raise UnsupportedFormat('The file is a binary file, not a FortiGate configuration.')
     return _decode(data)

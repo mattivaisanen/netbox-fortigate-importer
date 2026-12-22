@@ -32,13 +32,14 @@ def collect(ctx):
     keys = {}
     for item in desired:
         if item.key in keys:
-            raise MapperError(f'two objects map to the same key "{item.key}"')
+            raise MapperError(f'two objects have the same key "{item.key}"')
         keys[item.key] = item
     for item in desired:
         missing = [ref for ref in item.refs if ref not in keys]
         if missing:
             _drop_refs(item, set(missing))
-            ctx.note(f'{item.label}: left out links to {", ".join(sorted(missing))} (not in the configuration)')
+            ctx.note(f"{item.label}: links to {', '.join(sorted(missing))} were not imported because these "
+                     "objects are not in the configuration")
     return desired
 
 

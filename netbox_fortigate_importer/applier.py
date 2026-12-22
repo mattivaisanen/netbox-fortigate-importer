@@ -68,7 +68,7 @@ class Submitted(Exception):
 
     def __init__(self, approval_exc):
         self.approval_exc = approval_exc
-        super().__init__('queued for approval')
+        super().__init__('waiting for approval')
 
 
 def error_text(exc):
@@ -106,8 +106,8 @@ def require(user, obj, action):
             label = f' {obj}' if obj.pk else ''
         except Exception:  # noqa: BLE001 - only for the message
             label = ''
-        raise PermissionDenied(f'{getattr(user, "username", "nobody")} may not {action} '
-                               f'{obj._meta.verbose_name}{label}')
+        raise PermissionDenied(f"{getattr(user, 'username', 'nobody')} does not have permission to {action} "
+                               f"{obj._meta.verbose_name}{label}")
 
 
 #: Rows that go with an object and are no work of their own.
@@ -216,16 +216,18 @@ class Applier:
     def check(self):
         run = self.run
         if self.expected_plan and (run.planned is None or run.planned.isoformat() != self.expected_plan):
-            raise ApplyError('The plan was made again after this was requested. Review it and apply again.')
+            raise ApplyError('The plan was updated after you started this action. Review the new plan and '
+                             'apply it again.')
         if run.binding_id is None:
-            raise ApplyError('The run is not linked to a FortiGate.')
+            raise ApplyError('The import is not linked to a FortiGate.')
         if run.status not in RunStatusChoices.APPLICABLE:
-            raise ApplyError(f'A run that is "{run.get_status_display()}" cannot be applied.')
+            raise ApplyError(f'An import with the status "{run.get_status_display()}" cannot be applied.')
         later = ImportRun.objects.filter(
             binding=run.binding, applied__isnull=False, applied__gt=run.planned or run.created,
         ).exclude(pk=run.pk)
         if later.exists():
-            raise ApplyError('Another import of this FortiGate was applied after this plan was made. Plan again.')
+            raise ApplyError('Another import of this FortiGate was applied after this plan was created. '
+                             'Create the plan again.')
 
     # Values
 
@@ -296,7 +298,7 @@ class Applier:
                 continue
             now = read_m2m(obj, name) if field.many_to_many else read_field(obj, name)
             if now != planned:
-                raise Drift(f'{name} changed in NetBox after the plan was made; plan again')
+                raise Drift(f'{name} was changed in NetBox after the plan was created. Create the plan again')
 
     def save(self, obj, action):
         """
@@ -344,7 +346,7 @@ class Applier:
         else:
             obj = model.objects.filter(pk=row.object_id).first()
             if obj is None:
-                raise Drift('the object was deleted in NetBox after the plan was made; plan again')
+                raise Drift('the object was deleted in NetBox after the plan was created. Create the plan again')
             self.check_drift(row, obj)
             require(self.user, obj, 'change')
             obj.snapshot()
@@ -421,7 +423,7 @@ class Applier:
             victims = cascade_victims(obj, self.removing, owned)
             if victims:
                 raise ApplyError('deleting it would also delete ' + ', '.join(victims) +
-                                 '; remove or move those first, or choose "stop managing"')
+                                 '. Delete or move those objects first, or select "Stop managing"')
             obj.snapshot()
             obj._changelog_message = self.message
             obj.delete()
@@ -523,19 +525,19 @@ class Applier:
         """Why an item could not be written: the change it needs, by name, and what became of it."""
         needed = next((r for r in self.rows if r.key == key), None)
         if needed is None:
-            return f'needs "{key}", which is not in this plan'
+            return f'requires "{key}", which is not in this plan'
         result = self.results.get(key, {})
         if needed.decision == DecisionChoices.PENDING:
-            why = 'it is not reviewed yet: approve it too'
+            why = 'it is not reviewed yet. Approve it too'
         elif needed.decision == DecisionChoices.SKIPPED:
-            why = 'it is skipped: approve it too'
+            why = 'it is skipped. Approve it too'
         elif result.get('outcome') == OutcomeChoices.FAILED:
             why = f'it failed: {result.get("error")}'
         elif result.get('outcome') == OutcomeChoices.SKIPPED:
             why = 'it was skipped'
         else:
-            why = 'it was not written'
-        return f'needs "{needed.label}", but {why}'
+            why = 'it was not saved'
+        return f'requires "{needed.label}", but {why}'
 
     @staticmethod
     def _copy_queue(queue):
@@ -561,7 +563,7 @@ class Applier:
         except JobTimeoutException:
             raise
         except Exception as exc:  # noqa: BLE001
-            raise ApplyError(f'Could not create the import tag: {error_text(exc)}')
+            raise ApplyError(f'The import tag could not be created: {error_text(exc)}')
 
         todo = []
         for row in self.rows:
@@ -613,7 +615,7 @@ class Applier:
             return  # waiting for approval: shown as such
         names = ', '.join(sorted((row.proposed or {}).get('deferred', {})))
         self.results[row.key] = {'outcome': OutcomeChoices.APPLIED,
-                                 'error': f'written without {names}: {self.results[row.key]["error"]}'}
+                                 'error': f"saved without {names}: {self.results[row.key]['error']}"}
 
     def counts(self):
         counts = {}
@@ -659,7 +661,7 @@ class Applier:
             # that fails the import is still applied, so say so.
             if not self.is_applied(request_id):
                 raise
-            logger.exception('Import run %s was applied, but the work after it failed', self.run.pk)
+            logger.exception('Import %s was applied, but a later step failed', self.run.pk)
             self.warn_after_apply(exc)
         journal.applied(self.run, self.user)
         return self.results
@@ -691,7 +693,7 @@ class Applier:
         run.applied = timezone.now()
         run.applied_by = self.user
         run.apply_request_id = request_id
-        run.error = 'Some items failed; see the list.' if self.failed() else ''
+        run.error = 'Some changes failed. See the list for details.' if self.failed() else ''
         ImportRun.objects.filter(binding=run.binding, status=RunStatusChoices.PLANNED) \
             .exclude(pk=run.pk).update(status=RunStatusChoices.SUPERSEDED)
         run.save()
@@ -709,13 +711,16 @@ class Applier:
             if result['outcome'] in written:
                 # Rolled back with everything else, change requests included.
                 row.outcome = OutcomeChoices.SKIPPED
-                row.error = 'rolled back: another item failed'
+                row.error = 'rolled back because another change failed'
             else:
                 row.outcome = result['outcome']
                 row.error = result['error']
             changed.append(row)
         PlannedChange.objects.bulk_update(changed, ['outcome', 'error'])
-        self.run.error = 'Nothing was applied: some items failed. Fix them or skip them, then apply again.'
+        self.run.error = (
+            'No changes were applied because some changes failed. Correct or skip them, and then apply the '
+            'import again.'
+        )
         self.run.save(update_fields=['error'])
 
     def is_applied(self, request_id):
@@ -723,7 +728,10 @@ class Applier:
         return ImportRun.objects.filter(pk=self.run.pk, apply_request_id=request_id).exists()
 
     def warn_after_apply(self, exc):
-        text = f'The import was applied, but NetBox could not finish its webhooks and other events: {error_text(exc)}'
+        text = (
+            'The import was applied, but NetBox could not complete its webhooks and other events: '
+            f'{error_text(exc)}'
+        )
         self.run.error = f'{self.run.error} {text}'.strip()[:2000]
         self.run.save(update_fields=['error'])
 

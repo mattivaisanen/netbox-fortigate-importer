@@ -307,7 +307,7 @@ class SafetyTest(ImportTestCase):
         self.edit_in_netbox(wan1, description='Someone was faster')
         self.apply(run)
         self.assertEqual(run.status, RunStatusChoices.PLANNED)
-        self.assertIn('Nothing was applied', run.error)
+        self.assertIn('No changes were applied', run.error)
         change = run.changes.get(key='interface/wan1')
         self.assertEqual(change.outcome, OutcomeChoices.FAILED)
         self.assertIn('plan again', change.error)

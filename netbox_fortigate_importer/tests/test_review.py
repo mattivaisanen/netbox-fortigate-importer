@@ -47,7 +47,7 @@ class ReviewTest(ViewBase):
         change, needed = self.change_with_new_dependency()
         page = self.decide([change.pk], DecisionChoices.APPROVED)
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'They need')
+        self.assertContains(page, 'Required changes')
         for row in needed:
             self.assertContains(page, row.label)
         change.refresh_from_db()
@@ -73,7 +73,7 @@ class ReviewTest(ViewBase):
         # The apply then says what is missing, by name.
         results = applier.apply(self.run, self.user, dry_run=True)
         self.assertEqual(results[change.key]['outcome'], OutcomeChoices.SKIPPED)
-        self.assertIn('is skipped: approve it too', results[change.key]['error'])
+        self.assertIn('but it is skipped. Approve it too', results[change.key]['error'])
         self.assertIn(needed[0].label, ' '.join(r['error'] for r in results.values()))
 
     def test_no_question_when_nothing_is_missing(self):
@@ -85,7 +85,7 @@ class ReviewTest(ViewBase):
         change, needed = self.change_with_new_dependency()
         response = self.decide([needed[0].pk], DecisionChoices.SKIPPED, return_url=self.run.get_absolute_url())
         page = self.client.get(response.url)
-        self.assertContains(page, 'will be skipped too')
+        self.assertContains(page, 'so they are also skipped')
 
     def test_change_page_names_what_it_needs(self):
         change, needed = self.change_with_new_dependency()
@@ -123,30 +123,31 @@ class ReviewTest(ViewBase):
         self.run.save()
         page = self.client.get(self.run.get_absolute_url())
         self.assertContains(page, '<details>')
-        self.assertContains(page, '2 configuration sections the importer does not read')
+        self.assertContains(page, '2 configuration sections that the importer does not support')
 
     def test_queue_error_is_shown_not_a_server_error(self):
         with mock.patch.object(ImportRunJob, 'enqueue', side_effect=RuntimeError('duplicate key value')):
             response = self.client.post(reverse(URL + 'importrun_dryrun', args=[self.run.pk]), follow=True)
             self.assertEqual(response.status_code, 200)
-            self.assertContains(response, 'NetBox could not queue the job: duplicate key value')
+            self.assertContains(response, 'NetBox could not start the job: duplicate key value')
             api = self.client.post(f'/api/plugins/fortigate-importer/runs/{self.run.pk}/dry-run/')
             self.assertEqual(api.status_code, 503)
-            self.assertIn('could not queue', api.json()['detail'])
+            self.assertIn('could not start', api.json()['detail'])
 
     def test_missing_worker_is_reported(self):
         with mock.patch('netbox_fortigate_importer.jobs.workers_running', return_value=False):
             response = self.client.post(reverse(URL + 'importrun_dryrun', args=[self.run.pk]), follow=True)
-        self.assertContains(response, 'No NetBox background worker is running')
+        self.assertContains(response, 'The NetBox background worker is not running')
         with mock.patch('netbox_fortigate_importer.jobs.workers_running', return_value=False):
-            self.assertContains(self.client.get(self.run.get_absolute_url()), 'No NetBox background worker')
+            self.assertContains(self.client.get(self.run.get_absolute_url()), 'The NetBox background worker is '
+                                                                              'not running')
 
     def test_a_crashing_job_tells_the_run(self):
         with mock.patch.object(applier, 'apply', side_effect=RuntimeError('database went away')):
             ImportRunJob.enqueue(instance=self.run, user=self.user, immediate=True, action='apply')
         self.run.refresh_from_db()
-        self.assertEqual(self.run.error, 'Apply did not run: database went away')
-        self.assertContains(self.client.get(self.run.get_absolute_url()), 'Apply did not run: database went away')
+        self.assertEqual(self.run.error, 'The job "Apply" did not run: database went away')
+        self.assertContains(self.client.get(self.run.get_absolute_url()), 'did not run: database went away')
 
     def test_device_interfaces_missing_from_the_config_are_noted(self):
         Interface.objects.create(device=self.device, name='Ethernet1', type='1000base-t')
@@ -251,7 +252,7 @@ class JobProgressTest(ViewBase):
         page = self.client.get(self.run.get_absolute_url())
         self.assertContains(page, 'spinner-border')
         self.assertContains(page, f'data-status-url="{self.url}"')
-        self.assertContains(page, 'This page refreshes when it is done.')
+        self.assertContains(page, 'This page is updated when the job is finished.')
         self.run.jobs.update(status='completed')
         self.assertEqual(self.client.get(self.url).json()['active'], False)
 

@@ -2,25 +2,25 @@
 {% load helpers %}
 {% load i18n %}
 
-{% block title %}{% trans "Approve what these changes need?" %}{% endblock %}
+{% block title %}{% trans "Approve Required Changes?" %}{% endblock %}
 
 {% block content %}
 <div class="row">
   <div class="col col-12 col-lg-8">
     <div class="card">
       <h2 class="card-header">
-        {% blocktrans count n=missing|length %}{{ n }} more change is needed{% plural %}{{ n }} more changes are needed{% endblocktrans %}
+        {% blocktrans count n=missing|length %}{{ n }} more change is required{% plural %}{{ n }} more changes are required{% endblocktrans %}
       </h2>
       <div class="card-body">
         <p>
-          {% blocktrans count n=selected|length %}The change you approve needs objects that are not approved yet. Without them it is skipped when the import is applied.{% plural %}The {{ n }} changes you approve need objects that are not approved yet. Without them they are skipped when the import is applied.{% endblocktrans %}
+          {% blocktrans count n=selected|length %}The selected change requires objects that are not approved yet. If you do not approve them, the change is skipped when the import is applied.{% plural %}The {{ n }} selected changes require objects that are not approved yet. If you do not approve them, the changes are skipped when the import is applied.{% endblocktrans %}
         </p>
-        <p class="mb-1"><strong>{% trans "You approve" %}</strong></p>
+        <p class="mb-1"><strong>{% trans "Selected changes" %}</strong></p>
         <ul class="small">
           {% for row in selected|slice:":10" %}<li><a href="{{ row.get_absolute_url }}">{{ row.label }}</a></li>{% endfor %}
           {% if selected|length > 10 %}<li class="text-muted">{% blocktrans with n=selected|length|add:"-10" %}and {{ n }} more{% endblocktrans %}</li>{% endif %}
         </ul>
-        <p class="mb-1"><strong>{% trans "They need" %}</strong></p>
+        <p class="mb-1"><strong>{% trans "Required changes" %}</strong></p>
         <ul class="small">
           {% for row in missing %}
             <li>
@@ -37,9 +37,9 @@
           <input type="hidden" name="scope" value="selected">
           <input type="hidden" name="return_url" value="{{ return_url }}">
           <a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
-          <button type="submit" name="dependencies" value="only" class="btn btn-outline-success">{% trans "Approve Only My Selection" %}</button>
+          <button type="submit" name="dependencies" value="only" class="btn btn-outline-success">{% trans "Approve Only Selected" %}</button>
           <button type="submit" name="dependencies" value="include" class="btn btn-success">
-            <i class="mdi mdi-check-all"></i> {% blocktrans count n=missing|length %}Approve It Too{% plural %}Approve All {{ n }} Too{% endblocktrans %}
+            <i class="mdi mdi-check-all"></i> {% blocktrans count n=missing|length %}Approve Both{% plural %}Approve All, Including {{ n }} Required{% endblocktrans %}
           </button>
         </form>
       </div>

@@ -17,14 +17,14 @@
 {% block control-buttons %}
   {% if object.status == 'parsed' and not object.binding %}
     <a href="{% url 'plugins:netbox_fortigate_importer:importrun_bind' pk=object.pk %}" class="btn btn-primary">
-      <i class="mdi mdi-link-variant"></i> {% trans "Choose Device" %}
+      <i class="mdi mdi-link-variant"></i> {% trans "Select Device" %}
     </a>
   {% endif %}
   {% if object.status == 'planned' or object.status == 'parsed' and object.binding %}
     <form action="{% url 'plugins:netbox_fortigate_importer:importrun_plan' pk=object.pk %}" method="post" class="d-inline">
       {% csrf_token %}
-      <button type="submit" class="btn btn-outline-primary" title="{% trans 'Compare again with what NetBox has now' %}">
-        <i class="mdi mdi-refresh"></i> {% if object.status == 'planned' %}{% trans "Plan Again" %}{% else %}{% trans "Plan" %}{% endif %}
+      <button type="submit" class="btn btn-outline-primary" title="{% trans 'Compare the configuration with the current NetBox data again' %}">
+        <i class="mdi mdi-refresh"></i> {% if object.status == 'planned' %}{% trans "Create Plan Again" %}{% else %}{% trans "Plan" %}{% endif %}
       </button>
     </form>
   {% endif %}
@@ -56,9 +56,9 @@
      data-status-url="{% url 'plugins:netbox_fortigate_importer:importrun_job_status' pk=object.pk %}">
   <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
   <span>
-    {% blocktrans with status=active_job.get_status_display %}A job for this import is {{ status }}.{% endblocktrans %}
-    {% trans "This page refreshes when it is done." %}
-    <a href="{{ active_job.get_absolute_url }}">{% trans "Follow the job" %}</a>
+    {% blocktrans with status=active_job.get_status_display %}The job for this import is {{ status }}.{% endblocktrans %}
+    {% trans "This page is updated when the job is finished." %}
+    <a href="{{ active_job.get_absolute_url }}">{% trans "View job" %}</a>
   </span>
 </div>
 <script>
@@ -88,16 +88,16 @@
 {% if same_as %}
 <div class="alert alert-warning" role="alert">
   <i class="mdi mdi-content-duplicate"></i>
-  {% blocktrans with pk=same_as.pk status=same_as.get_status_display when=same_as.created|timesince %}Same configuration as import #{{ pk }} ({{ status }}, {{ when }} ago). Nothing changed on the firewall; the plan only shows what changed in NetBox since.{% endblocktrans %}
-  <a href="{{ same_as.get_absolute_url }}">{% trans "Open it" %}</a>
+  {% blocktrans with pk=same_as.pk status=same_as.get_status_display when=same_as.created|timesince %}This is the same configuration as import #{{ pk }} ({{ status }}, {{ when }} ago). The firewall has not changed. The plan shows only what changed in NetBox since then.{% endblocktrans %}
+  <a href="{{ same_as.get_absolute_url }}">{% trans "View import" %}</a>
 </div>
 {% endif %}
 {% if object.status == 'superseded' %}
-<div class="alert alert-secondary" role="alert">{% trans "A newer import of this FortiGate was applied after this plan was made. Upload the file again to import it." %}</div>
+<div class="alert alert-secondary" role="alert">{% trans "A newer import of this FortiGate was applied after this plan was created. To import this file, upload it again." %}</div>
 {% endif %}
 {% if object.status == 'pending-approval' %}
 <div class="alert alert-warning" role="alert">
-  <i class="mdi mdi-account-clock"></i> {% trans "Some changes wait for approval in netbox-change-approval. This page follows their decisions." %}
+  <i class="mdi mdi-account-clock"></i> {% trans "Some changes are waiting for approval in netbox-change-approval. This page shows their decisions." %}
 </div>
 {% endif %}
 
@@ -118,7 +118,7 @@
           <th scope="row">{% trans "Not imported" %}</th>
           <td>
             <details>
-              <summary class="text-muted">{% blocktrans count n=skipped|length %}{{ n }} configuration section the importer does not read{% plural %}{{ n }} configuration sections the importer does not read{% endblocktrans %}</summary>
+              <summary class="text-muted">{% blocktrans count n=skipped|length %}{{ n }} configuration section that the importer does not support{% plural %}{{ n }} configuration sections that the importer does not support{% endblocktrans %}</summary>
               <div class="small mt-1 overflow-auto" style="max-height: 12rem;">
                 {% for name in skipped %}<code class="d-inline-block me-2">{{ name }}</code>{% endfor %}
               </div>
@@ -126,12 +126,12 @@
           </td>
         </tr>
         {% endif %}{% endwith %}
-        <tr><th scope="row">{% trans "Secrets removed" %}</th><td>{{ object.data.stats.secrets_removed|default:0 }} <span class="text-muted small">{% trans "never stored" %}</span></td></tr>
+        <tr><th scope="row">{% trans "Secrets removed" %}</th><td>{{ object.data.stats.secrets_removed|default:0 }} <span class="text-muted small">{% trans "never saved" %}</span></td></tr>
         <tr><th scope="row">{% trans "SHA-256" %}</th><td class="font-monospace small text-break">{{ object.file_sha256|placeholder }}</td></tr>
       </table>
       <div class="card-footer text-muted small">
         <i class="mdi mdi-shield-check-outline"></i>
-        {% trans "The file itself was not saved. Only the data above and the extracted objects are kept." %}
+        {% trans "The file was not saved. NetBox keeps only the data above and the imported objects." %}
       </div>
     </div>
   </div>
@@ -146,11 +146,11 @@
             {% endif %}{% endfor %}
           </div>
           <div class="text-muted small">
-            {% blocktrans with when=object.planned|timesince %}Planned {{ when }} ago.{% endblocktrans %}
-            {% if summary.pending %}<a href="?decision=pending"><strong>{% blocktrans with n=summary.pending %}{{ n }} need review.{% endblocktrans %}</strong></a>{% endif %}
+            {% blocktrans with when=object.planned|timesince %}Plan created {{ when }} ago.{% endblocktrans %}
+            {% if summary.pending %}<a href="?decision=pending"><strong>{% blocktrans with n=summary.pending %}{{ n }} changes need review.{% endblocktrans %}</strong></a>{% endif %}
           </div>
         {% else %}
-          <span class="text-muted">{% trans "Not planned yet." %}</span>
+          <span class="text-muted">{% trans "The plan has not been created yet." %}</span>
         {% endif %}
         {% if dry_run.counts %}
           <hr>
@@ -160,7 +160,7 @@
             <span class="text-muted small">
               {% for outcome, count in dry_run.counts.items %}{{ outcome|default:"—" }}: {{ count }}{% if not forloop.last %}, {% endif %}{% endfor %}
             </span>
-            {% if dry_run.failed %}<a href="?dry_run=failed#changes" class="small">{% trans "Show the failing changes" %}</a>{% endif %}
+            {% if dry_run.failed %}<a href="?dry_run=failed#changes" class="small">{% trans "Show failed changes" %}</a>{% endif %}
           </div>
         {% endif %}
         {% if object.applied %}
@@ -199,7 +199,7 @@
       {% else %}
       <a href="?dry_run=failed#changes" class="btn btn-outline-secondary{% if request.GET.dry_run == 'failed' %} active{% endif %}" title="{% trans 'Changes that failed in the last dry run' %}">{% trans "Failed in Dry Run" %}</a>
       {% endif %}
-      <a href="?changed=0" class="btn btn-outline-secondary{% if request.GET.changed == '0' %} active{% endif %}">{% trans "All, with Unchanged" %}</a>
+      <a href="?changed=0" class="btn btn-outline-secondary{% if request.GET.changed == '0' %} active{% endif %}">{% trans "All, including unchanged" %}</a>
     </span>
     <form method="get" class="d-flex gap-1">
       {% for key, values in request.GET.lists %}{% if key != 'q' and key != 'section' %}{% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endif %}{% endfor %}
@@ -223,8 +223,8 @@
       <span class="text-muted small">{% trans "Selected" %}:</span>
       <button type="submit" name="decision" value="approved" class="btn btn-sm btn-success"><i class="mdi mdi-check"></i> {% trans "Approve" %}</button>
       <button type="submit" name="decision" value="skipped" class="btn btn-sm btn-secondary"><i class="mdi mdi-debug-step-over"></i> {% trans "Skip" %}</button>
-      <button type="submit" name="decision" value="keep-netbox" class="btn btn-sm btn-cyan" title="{% trans 'Conflicts only' %}"><i class="mdi mdi-shield-outline"></i> {% trans "Keep NetBox" %}</button>
-      <button type="submit" name="decision" value="pending" class="btn btn-sm btn-outline-secondary">{% trans "Back to Review" %}</button>
+      <button type="submit" name="decision" value="keep-netbox" class="btn btn-sm btn-cyan" title="{% trans 'Conflicts only' %}"><i class="mdi mdi-shield-outline"></i> {% trans "Keep NetBox values" %}</button>
+      <button type="submit" name="decision" value="pending" class="btn btn-sm btn-outline-secondary">{% trans "Reset to Needs Review" %}</button>
       <span class="ms-auto"></span>
       <button type="submit" name="decision" value="approved" class="btn btn-sm btn-outline-success"
               onclick="this.form.scope.value='filtered'">{% trans "Approve All Shown" %}</button>
@@ -246,7 +246,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
       </div>
       <div class="modal-body">
-        <p class="mb-0">{% trans "The plan and every decision made on it are thrown away. Nothing changes in NetBox or on the firewall." %}</p>
+        <p class="mb-0">{% trans "This deletes the plan and all its decisions. NetBox and the firewall do not change." %}</p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
@@ -266,7 +266,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
       </div>
       <div class="modal-body">
-        <p class="mb-0">{% trans "Write the approved changes to NetBox?" %}</p>
+        <p class="mb-0">{% trans "Save the approved changes in NetBox?" %}</p>
         {% if summary.pending %}
           <p class="mt-2 mb-0 text-warning">{% blocktrans with n=summary.pending %}{{ n }} changes are not reviewed and will be skipped.{% endblocktrans %}</p>
         {% endif %}
@@ -289,7 +289,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
       </div>
       <div class="modal-body">
-        <p class="mb-0">{% trans "Undo everything this import wrote to NetBox?" %}</p>
+        <p class="mb-0">{% trans "Undo all changes that this import made in NetBox?" %}</p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>

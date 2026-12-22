@@ -62,8 +62,8 @@ def untested_versions():
 
 def check_versions():
     for dist, version, tested in untested_versions():
-        logger.warning('%s %s is installed; the FortiGate importer is tested with %s. '
-                       'Imports into it may fail or miss fields.', dist, version, tested)
+        logger.warning('%s %s is installed, but the FortiGate importer is tested with %s. Imports into this '
+                       'plugin may fail or be incomplete.', dist, version, tested)
 
 
 def connect():

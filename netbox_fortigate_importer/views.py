@@ -161,7 +161,7 @@ class ImportRunUploadView(ConditionalLoginRequiredMixin, View):
             except PasswordRequired:
                 password_required = True
                 if not password:
-                    error = _('This is an encrypted backup. Enter the password it was saved with.')
+                    error = _('This backup is encrypted. Enter the password that was used to save it.')
             except UnsupportedEncryption as exc:
                 # Another password won't help: don't ask for one again.
                 error = str(exc)
@@ -203,8 +203,8 @@ class ImportRunUploadView(ConditionalLoginRequiredMixin, View):
 
 def same_file_text(same):
     return _(
-        'This is the same configuration as import #{pk} ({status}, {when}). Nothing changed on the firewall; '
-        'the plan only shows what changed in NetBox since.'
+        'This is the same configuration as import #{pk} ({status}, {when}). The firewall has not changed. '
+        'The plan shows only what changed in NetBox since then.'
     ).format(
         pk=same.pk, status=same.get_status_display(),
         when=date_format(localtime(same.created), 'SHORT_DATETIME_FORMAT'),
@@ -366,8 +366,8 @@ class ImportRunBindView(_RunActionView):
                     binding = services.bind(run, data['device'])
                     if binding.replaced_serial:
                         messages.warning(request, _(
-                            'This device was FortiGate {old}; this configuration is from {new}. If that is not '
-                            'a replaced unit, discard this import and choose another device.'
+                            'This device was FortiGate {old}, but this configuration is from {new}. If the '
+                            'firewall was not replaced, discard this import and select another device.'
                         ).format(old=binding.replaced_serial, new=binding.serial))
                 else:
                     services.bind_new_device(run, data['site'], data['role'], data.get('device_type'),
@@ -394,7 +394,7 @@ class ImportRunPlanView(_RunActionView):
         run = self.get_run(request, pk)
         try:
             planner.plan(run)
-            messages.success(request, _('Plan rebuilt against the current NetBox data.'))
+            messages.success(request, _('The plan was updated with the current NetBox data.'))
         except (planner.PlanError, MapperError) as exc:
             messages.error(request, str(exc))
         return redirect(run.get_absolute_url())
@@ -415,8 +415,8 @@ class ImportRunJobStatusView(_RunActionView):
 
 
 NO_WORKER = gettext_lazy(
-    'No NetBox background worker is running, so the job waits in the queue. Start it '
-    '(for netbox-docker: docker compose up -d netbox-worker) and the job runs.'
+    'The NetBox background worker is not running, so the job is waiting. Start the worker to run the job. '
+    'For netbox-docker, use the command docker compose up -d netbox-worker.'
 )
 
 
@@ -430,9 +430,9 @@ class _JobView(_RunActionView):
     def post(self, request, pk):
         run = self.get_run(request, pk)
         if active_job(run):
-            messages.warning(request, _('This run already has a job queued or running.'))
+            messages.warning(request, _('A job for this import is already waiting or running.'))
         elif not self.allowed(run):
-            messages.error(request, _('Not possible while the run is "{status}".').format(
+            messages.error(request, _('This is not possible while the import has the status "{status}".').format(
                 status=run.get_status_display()))
         else:
             try:
@@ -450,21 +450,21 @@ class _JobView(_RunActionView):
 class ImportRunDryRunView(_JobView):
     run_permission = 'apply'
     action = 'dry-run'
-    message = gettext_lazy('Dry run queued. Nothing will be saved.')
+    message = gettext_lazy('The dry run was started. No changes will be saved.')
 
 
 @register_model_view(ImportRun, 'apply')
 class ImportRunApplyView(_JobView):
     run_permission = 'apply'
     action = 'apply'
-    message = gettext_lazy('Apply queued.')
+    message = gettext_lazy('The import is being applied.')
 
 
 @register_model_view(ImportRun, 'rollback')
 class ImportRunRollbackView(_JobView):
     run_permission = 'rollback'
     action = 'rollback'
-    message = gettext_lazy('Rollback queued.')
+    message = gettext_lazy('The rollback was started.')
 
     def allowed(self, run):
         return run.can_rollback
@@ -477,11 +477,11 @@ class ImportRunDiscardView(_RunActionView):
     def post(self, request, pk):
         run = self.get_run(request, pk)
         if jobs.busy(run):
-            messages.error(request, _('This run has a job queued or running.'))
+            messages.error(request, _('A job for this import is waiting or running.'))
         elif run.status in (RunStatusChoices.PARSED, RunStatusChoices.PLANNED):
             run.status = RunStatusChoices.DISCARDED
             run.save(update_fields=['status'])
-            messages.info(request, _('Run discarded. Nothing was written to NetBox.'))
+            messages.info(request, _('The import was discarded. NetBox was not changed.'))
         return redirect(run.get_absolute_url())
 
 
@@ -493,8 +493,8 @@ class ImportRunDecideView(_RunActionView):
     def post(self, request, pk):
         run = self.get_run(request, pk)
         if run.status != RunStatusChoices.PLANNED or jobs.busy(run):
-            messages.error(request, _('Decisions can only change while the run is ready for review '
-                                      'and no job of it is queued or running.'))
+            messages.error(request, _('You can only change decisions when the import is ready for review and '
+                                      'no job for it is waiting or running.'))
             return redirect(run.get_absolute_url())
         decision = request.POST.get('decision')
         labels = {value: label for value, label, *_ in DecisionChoices.CHOICES}
@@ -537,21 +537,22 @@ class ImportRunDecideView(_RunActionView):
             # Waits for an apply that holds the run, then sees its job.
             locked = ImportRun.objects.select_for_update().get(pk=run.pk)
             if locked.status != RunStatusChoices.PLANNED or jobs.busy(locked):
-                messages.error(request, _('The run changed meanwhile; nothing was decided.'))
+                messages.error(request, _('The import was changed by another action. Your decision was not '
+                                          'saved.'))
                 return redirect(run.get_absolute_url())
             count = changes.update(decision=decision, decided_by=request.user)
             if count:
                 # The last dry run was for other decisions.
                 ImportRun.objects.filter(pk=run.pk).update(dry_run={})
-        messages.success(request, _('{count} changes set to "{decision}".').format(
+        messages.success(request, _('Changes set to "{decision}": {count}.').format(
             count=count, decision=labels[decision]))
         if decision in (DecisionChoices.SKIPPED, DecisionChoices.PENDING):
             affected = dependencies.dependents_of(run, selected)
             if affected:
                 names = ', '.join(row.label for row in affected[:5]) + (' …' if len(affected) > 5 else '')
                 messages.warning(request, _(
-                    '{count} approved changes need these and will be skipped too unless you approve them '
-                    'again: {names}').format(count=len(affected), names=names))
+                    '{count} approved changes require these changes, so they are also skipped unless you '
+                    'approve these changes again: {names}').format(count=len(affected), names=names))
         return redirect(return_url)
 
 

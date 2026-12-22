@@ -9,11 +9,11 @@ THIRD_PARTY = FIXTURES / 'third_party'
 
 HQ = FIXTURES / 'fg100f_hq_multivdom.conf'
 BRANCH = FIXTURES / 'fg60f_branch1.conf'
-AZURE_100D = THIRD_PARTY / 'azure_fg100d_5.4.conf'
+OLD_100D = FIXTURES / 'fg100d_5.4.conf'
 XUTILS_MULTI_VDOM = THIRD_PARTY / 'fortios_xutils_vm_6.2_multivdom.txt'
 BATFISH = THIRD_PARTY / 'batfish'
 
-ALL_FULL_CONFIGS = (HQ, BRANCH, AZURE_100D, XUTILS_MULTI_VDOM)
+ALL_FULL_CONFIGS = (HQ, BRANCH, OLD_100D, XUTILS_MULTI_VDOM)
 
 
 def read(path):

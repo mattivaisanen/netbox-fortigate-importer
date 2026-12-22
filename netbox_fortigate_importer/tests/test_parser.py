@@ -16,7 +16,7 @@ from netbox_fortigate_importer.parser import (
 from netbox_fortigate_importer.parser.cli import tokenize_line
 from netbox_fortigate_importer.parser.layout import layout
 
-from .utils import ALL_FULL_CONFIGS, AZURE_100D, BATFISH, BRANCH, HQ, XUTILS_MULTI_VDOM, encrypt_backup, read
+from .utils import ALL_FULL_CONFIGS, BATFISH, BRANCH, HQ, OLD_100D, XUTILS_MULTI_VDOM, encrypt_backup, read
 
 #: Text that must never survive parsing (fixtures carry fake secrets).
 SECRET_MARKERS = ('ENC ', 'psksecret', 'PRIVATE KEY', 'BEGIN CERTIFICATE', 's3cr3t-community',
@@ -279,7 +279,7 @@ class LayoutTests(SimpleTestCase):
         self.assertFalse(config.info.is_vm)
 
     def test_old_and_vm_headers(self):
-        config = layout(parse(read_config_bytes(read(AZURE_100D))))
+        config = layout(parse(read_config_bytes(read(OLD_100D))))
         self.assertEqual((config.info.model_name, config.info.version), ('FortiGate-100D', '5.4'))
         self.assertEqual(config.info.opmode, 'nat')
         config = layout(parse(read_config_bytes(read(XUTILS_MULTI_VDOM))))

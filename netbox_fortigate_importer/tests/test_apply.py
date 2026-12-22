@@ -1,6 +1,7 @@
 """Planning, applying, dry runs and rollback against a real NetBox database."""
 import copy
 import uuid
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -351,6 +352,18 @@ class RollbackTest(ImportTestCase):
         self.assertEqual(device.serial, '')
         self.assertEqual(ManagedObject.objects.filter(binding=binding).count(), 0)
         self.assertTrue(ObjectChange.objects.filter(request_id=run.rollback_request_id).exists())
+
+    def test_failure_after_the_apply_committed_keeps_the_rollback(self):
+        run = self.plan(self.make_binding(), data_of(BRANCH))
+        # NetBox sends events (webhooks, event rules) once the objects are committed.
+        with mock.patch('netbox.context_managers.flush_events', side_effect=RuntimeError('Redis is down')):
+            self.apply(run)
+        self.assertEqual(run.status, RunStatusChoices.APPLIED)
+        self.assertIn('Redis is down', run.error)
+        self.assertTrue(run.changes.filter(outcome=OutcomeChoices.APPLIED).exists())
+        self.assertTrue(run.can_rollback)
+        rollback.rollback(run, self.user)
+        self.assertEqual(IPAddress.objects.count(), 0)
 
     def test_rollback_of_a_delta_brings_deleted_objects_back(self):
         binding, _ = self.first_import()

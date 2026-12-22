@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Fixed:
+
+- An import can be rolled back even when something fails right after it is
+  written to NetBox, such as sending a webhook or a stopped worker. Before,
+  the run kept the status "Ready for review" and could not be rolled back.
+
 ## 0.11.0 (2026-11-21)
 
 New:

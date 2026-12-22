@@ -629,7 +629,6 @@ class Applier:
 
         request_id = uuid.uuid4()
         request = fake_request(self.user, request_id)
-        committed = False
         try:
             with apply_request_processors(request):
                 with transaction.atomic():
@@ -646,51 +645,84 @@ class Applier:
                         self.write_all()
                     if self.dry_run or (self.failed() and not continue_on_error):
                         raise _Rollback()
-                    committed = True
+                    # Committed together with the objects: rollback needs it.
+                    self.save_applied(request_id)
         except _Rollback:
-            pass
-        self.finish(request_id, committed)
+            if self.dry_run:
+                self.save_dry_run()
+            else:
+                self.save_not_applied()
+            return self.results
+        except Exception as exc:
+            # NetBox sends webhooks and other events after the commit. When
+            # that fails the import is still applied, so say so.
+            if not self.is_applied(request_id):
+                raise
+            logger.exception('Import run %s was applied, but the work after it failed', self.run.pk)
+            self.warn_after_apply(exc)
+        journal.applied(self.run, self.user)
         return self.results
 
-    def finish(self, request_id, committed):
+    # Saving the outcome on the run and its items
+
+    def save_dry_run(self):
+        self.run.dry_run = {'at': timezone.now().isoformat(), 'counts': self.counts(), 'items': self.results,
+                            'failed': self.failed()}
+        self.run.save(update_fields=['dry_run'])
+
+    def save_applied(self, request_id):
+        """Inside the apply's transaction: the run, its items and what rollback needs."""
         run = self.run
-        now = timezone.now()
-        if self.dry_run:
-            run.dry_run = {'at': now.isoformat(), 'counts': self.counts(), 'items': self.results,
-                           'failed': self.failed()}
-            run.save(update_fields=['dry_run'])
-            return
-        by_key = {row.key: row for row in self.rows}
         changed = []
-        for key, result in self.results.items():
-            row = by_key[key]
-            outcome = result['outcome']
-            if not committed and outcome in (OutcomeChoices.APPLIED, OutcomeChoices.SUBMITTED, OutcomeChoices.BLOCKED):
-                # Rolled back with everything else, change requests included.
-                outcome = OutcomeChoices.SKIPPED
-                result = {'outcome': outcome, 'error': 'rolled back: another item failed'}
-            row.outcome = outcome
+        for row in self.rows:
+            result = self.results.get(row.key)
+            if result is None:
+                continue
+            row.outcome = result['outcome']
             row.error = result['error']
-            if committed:
-                row.change_request_id = result.get('change_request')
-            if committed and row.object_id is None and key in self.keys and row.action not in REMOVALS:
-                row.object_id = self.keys[key]
+            row.change_request_id = result.get('change_request')
+            if row.object_id is None and row.key in self.keys and row.action not in REMOVALS:
+                row.object_id = self.keys[row.key]
             changed.append(row)
         PlannedChange.objects.bulk_update(changed, ['outcome', 'error', 'object_id', 'change_request_id'])
-        if committed:
-            run.status = (RunStatusChoices.PENDING_APPROVAL if self.gate and self.gate.pending
-                          else RunStatusChoices.APPLIED)
-            run.applied = now
-            run.applied_by = self.user
-            run.apply_request_id = request_id
-            run.error = 'Some items failed; see the list.' if self.failed() else ''
-            ImportRun.objects.filter(binding=run.binding, status=RunStatusChoices.PLANNED) \
-                .exclude(pk=run.pk).update(status=RunStatusChoices.SUPERSEDED)
-        else:
-            run.error = 'Nothing was applied: some items failed. Fix them or skip them, then apply again.'
+        run.status = (RunStatusChoices.PENDING_APPROVAL if self.gate and self.gate.pending
+                      else RunStatusChoices.APPLIED)
+        run.applied = timezone.now()
+        run.applied_by = self.user
+        run.apply_request_id = request_id
+        run.error = 'Some items failed; see the list.' if self.failed() else ''
+        ImportRun.objects.filter(binding=run.binding, status=RunStatusChoices.PLANNED) \
+            .exclude(pk=run.pk).update(status=RunStatusChoices.SUPERSEDED)
         run.save()
-        if committed:
-            journal.applied(run, self.user)
+
+    def save_not_applied(self):
+        """After a failed item undid the whole apply: why, on each item."""
+        written = (OutcomeChoices.APPLIED, OutcomeChoices.SUBMITTED, OutcomeChoices.BLOCKED)
+        changed = []
+        for row in self.rows:
+            result = self.results.get(row.key)
+            if result is None:
+                continue
+            if result['outcome'] in written:
+                # Rolled back with everything else, change requests included.
+                row.outcome = OutcomeChoices.SKIPPED
+                row.error = 'rolled back: another item failed'
+            else:
+                row.outcome = result['outcome']
+                row.error = result['error']
+            changed.append(row)
+        PlannedChange.objects.bulk_update(changed, ['outcome', 'error'])
+        self.run.error = 'Nothing was applied: some items failed. Fix them or skip them, then apply again.'
+        self.run.save(update_fields=['error'])
+
+    def is_applied(self, request_id):
+        """True when the database holds this apply, whatever failed after it."""
+        return ImportRun.objects.filter(pk=self.run.pk, apply_request_id=request_id).exists()
+
+    def warn_after_apply(self, exc):
+        text = f'The import was applied, but NetBox could not finish its webhooks and other events: {error_text(exc)}'
+        self.run.error = f'{self.run.error} {text}'.strip()[:2000]
+        self.run.save(update_fields=['error'])
 
 
 def apply(run, user, dry_run=False, expected_plan=None):
